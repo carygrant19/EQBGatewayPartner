@@ -34,6 +34,8 @@
         public bool IsActive { get; set; }
         public bool IsWebSocket { get; set; }
         public bool RequireApiKey { get; set; } = true;
+        public bool IsRequestEncrypted { get; set; } = false;
+        public bool IsResponseEncrypted { get; set; } = false;
 
         public string UpstreamPathTemplate { get; set; } = string.Empty;
         public string UpstreamHttpMethod { get; set; } = string.Empty;

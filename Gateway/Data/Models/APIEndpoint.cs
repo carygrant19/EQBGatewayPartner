@@ -26,7 +26,9 @@ namespace Gateway.Data.Models
 
         public bool IsActive { get; set; } = true;
         public bool IsWebSocket { get; set; } = false;
-        public bool RequireApiKey { get; set; } = true;
+        public bool RequireApiKey { get; set; } = true; 
+        public bool IsRequestEncrypted { get; set; } = false;
+        public bool IsResponseEncrypted { get; set; } = false;
 
         [StringLength(500)]
         public string UpstreamPathTemplate { get; set; } = string.Empty;

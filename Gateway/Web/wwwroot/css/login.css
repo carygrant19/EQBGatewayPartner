@@ -1,59 +1,158 @@
-body {
-    /*background-color: white;*/
-    background-image: url('../images/login-bg1.png');
-    background-size: cover; /* make image cover the whole screen */
+/* Full-page background (Light theme with crimson accents) */
+.gateway-login-body {
+    background-color: #f8fafc;
+    background-image: url('../images/api-mgmt-bg.jpg');
+    background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
+    min-height: 100vh;
+    position: relative;
 }
 
-/* Logo Section */
-.logo-section {
-    gap: 20px;
-    text-align: center; 
+.gateway-bg-overlay {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient( 135deg, rgba(255, 255, 255, 0.35) 0%, rgba(248, 250, 252, 0.45) 60%, rgba(220, 38, 38, 0.05) 100% );
+    backdrop-filter: blur(1.5px);
+    z-index: 0;
 }
 
- 
-/* Login Form */
-.login-form {
-    background: #ffffff;
-    padding: 40px;
-    border-radius: 10px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
-    opacity:0.9;
+/* Main Split Card */
+.gateway-login-wrapper {
+    max-width: 1040px;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.12) !important;
 }
-/* Remove design on mobile and small screens */
-@media (max-width: 991px) {
-/*    .login-form {
-        background: none;
-        padding: 0;
-        border-radius: 0;
-        box-shadow: none;
-    }*/
 
-    #login-img {
-        content: url('../images/EQB_Banner.png');
-        width: 100%;
-        height: auto;
+/* Left Branding Panel */
+.gateway-brand-panel {
+    background: linear-gradient( 155deg, #161b22 0%, #1f1215 65%, #450a0f 100% );
+    position: relative;
+    overflow: hidden;
+}
+
+    .gateway-brand-panel::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+        background-size: 22px 22px;
+        pointer-events: none;
     }
 
-}
-/* Divider */
-.divider {
-    display: flex;
-    align-items: center;
-    text-align: center;
-    margin: 20px 0;
-    color: black;
+    .gateway-brand-panel > * {
+        position: relative;
+        z-index: 1;
+    }
+
+.brand-panel-logo {
+    height: 36px;
+    width: auto;
+    object-fit: contain;
 }
 
-.divider::before,
-.divider::after {
-    content: "";
-    flex: 1;
-    border-bottom: 1px solid #ccc;
-     
+.gateway-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 50px;
+    background: rgba(220, 53, 69, 0.16);
+    border: 1px solid rgba(220, 53, 69, 0.4);
+    color: #ff8a94;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
 }
- 
-footer {
-    color:white;
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #22c55e;
+    box-shadow: 0 0 8px #22c55e;
 }
+
+.feature-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+
+/* Right Login Form Panel */
+.login-card-logo {
+    max-width: 200px;
+    height: auto;
+}
+
+.gateway-icon-badge {
+    width: 54px;
+    height: 54px;
+    border-radius: 14px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+}
+
+.gateway-input-group .input-group-text {
+    background-color: #f8fafc;
+    border-color: #dee2e6;
+    border-right: none;
+}
+
+.gateway-input-group .form-control {
+    border-left: none;
+    padding-top: 0.58rem;
+    padding-bottom: 0.58rem;
+    font-size: 0.92rem;
+}
+
+    .gateway-input-group .form-control:focus {
+        box-shadow: none;
+        border-color: #dc3545;
+    }
+
+.gateway-input-group:focus-within .input-group-text,
+.gateway-input-group:focus-within .toggle-password-btn {
+    border-color: #dc3545;
+}
+
+.toggle-password-btn {
+    background-color: #ffffff;
+    border-color: #dee2e6;
+    color: #6c757d;
+}
+
+    .toggle-password-btn:hover {
+        background-color: #f8fafc;
+        color: #212529;
+    }
+
+.gateway-submit-btn {
+    background: linear-gradient(135deg, #d32f2f 0%, #b71c1c 100%);
+    border: none;
+    border-radius: 8px;
+    letter-spacing: 0.05em;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+    .gateway-submit-btn:hover {
+        background: linear-gradient(135deg, #c62828 0%, #991b1b 100%);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(211, 47, 47, 0.35);
+    }
+
+/* Footer contrast for light background */
+footer,
+footer.text-white-50 {
+    color: #475569 !important;
+}
+
+    footer .text-white {
+        color: #b91c1c !important;
+    }

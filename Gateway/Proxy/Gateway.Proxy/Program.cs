@@ -12,10 +12,11 @@ using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.IdentityModel.Tokens;
-using Serilog;
-using System.Text; 
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Serilog;
+using System.Text;
+using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
 ConfigurationManager configuration = builder.Configuration;
@@ -97,6 +98,7 @@ builder.Services.AddAutoMapper(cfg =>
 {
     cfg.AddProfile(new MappingProfile(builder.Configuration));
 });
+
 // OpenTelemetry Tracing Configuration
 builder.Services.AddOpenTelemetry()
     .WithTracing(tracing =>
@@ -116,6 +118,7 @@ builder.Services.AddOpenTelemetry()
             options.Protocol = OpenTelemetry.Exporter.OtlpExportProtocol.Grpc;
         });
     });
+
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
 builder.Services.ProxyServices();
@@ -131,6 +134,7 @@ app.UseRouting();
 // Custom Gateway Middlewares
 app.UseMiddleware<AuditMiddleware>();
 app.UseMiddleware<SecurityMiddleware>();
+app.UseMiddleware<ClientPayloadEncryptionMiddleware>();
 app.UseMiddleware<RateLimitingMiddleware>();
 app.UseMiddleware<ResponseCachingMiddleware>();
 

@@ -17,11 +17,13 @@
     "Projects": [
       {
         "Path": "Temenos.API\\Temenos.API.csproj",
-        "Action": "Start"
+        "Action": "Start",
+        "DebugTarget": "https"
       },
       {
         "Path": "Gateway\\Proxy\\Gateway.Proxy\\Gateway.Proxy.csproj",
-        "Action": "Start"
+        "Action": "Start",
+        "DebugTarget": "https"
       }
     ]
   },
@@ -38,6 +40,27 @@
       },
       {
         "Path": "Gateway\\Proxy\\Gateway.Proxy\\Gateway.Proxy.csproj",
+        "Action": "Start"
+      }
+    ]
+  },
+  {
+    "Name": "Medilink Payment",
+    "Projects": [
+      {
+        "Path": "Temenos.API\\Temenos.API.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "Pesonet.API\\Pesonet.API.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "Instapay.Api\\Instapay.Api.csproj",
+        "Action": "Start"
+      },
+      {
+        "Path": "PortalMicroService\\PortalMicroservice.API.csproj",
         "Action": "Start"
       }
     ]

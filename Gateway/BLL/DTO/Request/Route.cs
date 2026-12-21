@@ -26,6 +26,8 @@ namespace Gateway.BLL.DTO.Request
         public bool IsActive { get; set; } = true;
         public bool IsWebSocket { get; set; } = false;
         public bool RequireApiKey { get; set; } = true;
+        public bool IsRequestEncrypted { get; set; } = false;
+        public bool IsResponseEncrypted { get; set; } = false;
 
         [Required(AllowEmptyStrings = false)]
         [MaxLength(500)]

@@ -140,7 +140,7 @@ namespace Gateway.Proxy.Middleware
             }
 
             // PHASE 4: CLIENT IDENTIFICATION, mTLS, & ROUTE ACCESS
-            string? apiKey = GetHeaderValue(context.Request, "X-Api-Key", "X-Client-Id", "X-External-Api-Key");
+            string? apiKey = GetHeaderValue(context.Request, "X-Api-Key", "X-Client-Id", "X-External-Api-Key"); 
 
             if (endpoint.RequireApiKey && string.IsNullOrWhiteSpace(apiKey))
             {
@@ -186,6 +186,7 @@ namespace Gateway.Proxy.Middleware
 
                 context.Request.Headers["X-Client-Id"] = client.Id.ToString();
                 context.Items["MatchedClient"] = client;
+                context.Items["UsedApiKey"] = apiKey;
             }
 
             // PHASE 5: JWT AUTHENTICATION (Exempted kung INTERNAL_AUTH)

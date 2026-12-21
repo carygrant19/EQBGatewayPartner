@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
-VisualStudioVersion = 18.11.12328.437 stable
+VisualStudioVersion = 18.11.12328.437
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "TemenosMicroService", "TemenosMicroService", "{02EA681E-C7D8-13C7-8484-4AC65E1B71E8}"
 EndProject
@@ -44,6 +44,14 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gateway.BLL", "Gateway\BLL\Gateway.BLL.csproj", "{648F81EF-5F34-400C-AC11-8C05AC5322B1}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gateway.Proxy", "Gateway\Proxy\Gateway.Proxy\Gateway.Proxy.csproj", "{81BE3C32-8DB7-48F4-9EF3-DB91B3C63D58}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "IdentityMicroService", "IdentityMicroService", "{9E06D292-8353-4564-AFD2-362F3B3A3574}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IdentityVerification.API", "IdentityVerification.API\IdentityVerification.API.csproj", "{4757D289-7B58-0A3B-A913-F50ACE89E283}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "PortalMicroService", "PortalMicroService", "{5429B154-C567-432A-A404-0A4485B4F081}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PortalMicroservice.API", "PortalMicroService\PortalMicroservice.API.csproj", "{2DCD1260-BB80-498D-818E-406BACDC9119}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -99,6 +107,14 @@ Global
 		{81BE3C32-8DB7-48F4-9EF3-DB91B3C63D58}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{81BE3C32-8DB7-48F4-9EF3-DB91B3C63D58}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{81BE3C32-8DB7-48F4-9EF3-DB91B3C63D58}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4757D289-7B58-0A3B-A913-F50ACE89E283}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4757D289-7B58-0A3B-A913-F50ACE89E283}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4757D289-7B58-0A3B-A913-F50ACE89E283}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4757D289-7B58-0A3B-A913-F50ACE89E283}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2DCD1260-BB80-498D-818E-406BACDC9119}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2DCD1260-BB80-498D-818E-406BACDC9119}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2DCD1260-BB80-498D-818E-406BACDC9119}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2DCD1260-BB80-498D-818E-406BACDC9119}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -116,6 +132,8 @@ Global
 		{4FB32476-C45E-4B61-A3F5-7AA1648EE911} = {4AB2DE2C-D6AB-474F-BBB8-DB77AF603350}
 		{648F81EF-5F34-400C-AC11-8C05AC5322B1} = {4AB2DE2C-D6AB-474F-BBB8-DB77AF603350}
 		{81BE3C32-8DB7-48F4-9EF3-DB91B3C63D58} = {4AB2DE2C-D6AB-474F-BBB8-DB77AF603350}
+		{4757D289-7B58-0A3B-A913-F50ACE89E283} = {9E06D292-8353-4564-AFD2-362F3B3A3574}
+		{2DCD1260-BB80-498D-818E-406BACDC9119} = {5429B154-C567-432A-A404-0A4485B4F081}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {38EF8E1E-32BA-4494-BF7E-7A614F4DE9E0}

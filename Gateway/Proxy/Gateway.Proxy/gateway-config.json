@@ -1,5 +1,5 @@
 {
-  "PublishedDate": "2026-11-25T09:44:26.4102601+08:00",
+  "PublishedDate": "2026-12-10T13:34:13.2241931+08:00",
   "PublishedBy": "JALEMANIA",
   "ReverseProxy": {
     "Routes": {
@@ -52,7 +52,8 @@
         "Match": {
           "Path": "/api/v1/loans/account/{**catch-all}",
           "Methods": [
-            "GET"
+            "GET",
+            "POST"
           ]
         },
         "Transforms": [
@@ -130,11 +131,14 @@
         "OutboundAuthProfileName": "Temenos Bearer Token",
         "ClientIds": [
           1,
-          2
+          2,
+          3
         ],
         "IsActive": true,
         "IsWebSocket": false,
         "RequireApiKey": true,
+        "IsRequestEncrypted": false,
+        "IsResponseEncrypted": false,
         "UpstreamPathTemplate": "/auth",
         "UpstreamHttpMethod": "GET",
         "DownstreamPathTemplate": "",
@@ -167,7 +171,7 @@
         "MockResponseBody": "{\r\n  \"message\": \"Mock Response Success\"\r\n}",
         "TargetHosts": [
           {
-            "Id": 110,
+            "Id": 113,
             "EndpointId": "2",
             "Host": "localhost",
             "Port": 0,
@@ -179,21 +183,21 @@
         ],
         "IpRules": [
           {
-            "Id": 15,
+            "Id": 21,
             "EndpointId": "2",
             "IpAddressOrRange": "172.16.69.15",
             "RuleType": "Allow",
             "Description": "Ramon PC"
           },
           {
-            "Id": 16,
+            "Id": 22,
             "EndpointId": "2",
             "IpAddressOrRange": "::1",
             "RuleType": "Allow",
             "Description": "Local"
           },
           {
-            "Id": 17,
+            "Id": 23,
             "EndpointId": "2",
             "IpAddressOrRange": "192.168.112.211",
             "RuleType": "Allow",
@@ -220,6 +224,8 @@
         "IsActive": true,
         "IsWebSocket": false,
         "RequireApiKey": true,
+        "IsRequestEncrypted": true,
+        "IsResponseEncrypted": true,
         "UpstreamPathTemplate": "/api/v1/casa/account/{**catch-all}",
         "UpstreamHttpMethod": "GET",
         "DownstreamPathTemplate": "/api/v1/casa/account/{**catch-all}",
@@ -252,7 +258,7 @@
         "MockResponseBody": "{\r\n  \"message\": \"Mock Response Success\"\r\n}",
         "TargetHosts": [
           {
-            "Id": 93,
+            "Id": 131,
             "EndpointId": "3",
             "Host": "localhost",
             "Port": 9003,
@@ -282,7 +288,9 @@
         ],
         "IsActive": true,
         "IsWebSocket": false,
-        "RequireApiKey": false,
+        "RequireApiKey": true,
+        "IsRequestEncrypted": false,
+        "IsResponseEncrypted": false,
         "UpstreamPathTemplate": "/api/v1/casa/transaction/{**catch-all}",
         "UpstreamHttpMethod": "GET,POST,DELETE",
         "DownstreamPathTemplate": "/api/v1/casa/transaction/{**catch-all}",
@@ -315,7 +323,7 @@
         "MockResponseBody": "{\r\n  \"message\": \"Mock Response Success\"\r\n}",
         "TargetHosts": [
           {
-            "Id": 69,
+            "Id": 126,
             "EndpointId": "4",
             "Host": "localhost",
             "Port": 9003,
@@ -347,8 +355,10 @@
         "IsActive": true,
         "IsWebSocket": false,
         "RequireApiKey": true,
+        "IsRequestEncrypted": false,
+        "IsResponseEncrypted": false,
         "UpstreamPathTemplate": "/api/v1/loans/account/{**catch-all}",
-        "UpstreamHttpMethod": "GET",
+        "UpstreamHttpMethod": "GET,POST",
         "DownstreamPathTemplate": "/api/v1/loans/account/{**catch-all}",
         "DownstreamScheme": "http",
         "Priority": 1,
@@ -370,7 +380,7 @@
         "IntegrationType": "PROXY",
         "StripPath": true,
         "PreserveHostHeader": false,
-        "AllowedMethods": "GET",
+        "AllowedMethods": "GET,POST",
         "ApiVersion": "v1",
         "MaxRetries": 0,
         "RetryDelayMs": 1000,
@@ -379,7 +389,7 @@
         "MockResponseBody": "{\r\n  \"message\": \"Mock Response Success\"\r\n}",
         "TargetHosts": [
           {
-            "Id": 112,
+            "Id": 125,
             "EndpointId": "5",
             "Host": "localhost",
             "Port": 9003,
@@ -409,6 +419,8 @@
         "IsActive": true,
         "IsWebSocket": false,
         "RequireApiKey": true,
+        "IsRequestEncrypted": false,
+        "IsResponseEncrypted": false,
         "UpstreamPathTemplate": "/api/NIDAS/{**catch-all}",
         "UpstreamHttpMethod": "POST",
         "DownstreamPathTemplate": "/api/NIDAS/{**catch-all}",
@@ -441,7 +453,7 @@
         "MockResponseBody": "{\n  \"message\": \"Mock Response Success\"\n}",
         "TargetHosts": [
           {
-            "Id": 111,
+            "Id": 122,
             "EndpointId": "6",
             "Host": "localhost",
             "Port": 9004,
@@ -453,21 +465,21 @@
         ],
         "IpRules": [
           {
-            "Id": 18,
+            "Id": 24,
             "EndpointId": "6",
             "IpAddressOrRange": "172.16.69.15",
             "RuleType": "Allow",
             "Description": "Ramon Local PC"
           },
           {
-            "Id": 19,
+            "Id": 25,
             "EndpointId": "6",
             "IpAddressOrRange": "192.168.112.211",
             "RuleType": "Allow",
             "Description": "NAT IP (3rd Party IP)"
           },
           {
-            "Id": 20,
+            "Id": 26,
             "EndpointId": "6",
             "IpAddressOrRange": "::1",
             "RuleType": "Allow",

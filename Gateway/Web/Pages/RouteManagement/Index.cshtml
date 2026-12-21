@@ -110,7 +110,13 @@
                                                             <span class="badge rounded-pill bg-body-secondary text-body border" v-if="record.requireApiKey">API Key</span>
                                                             <span class="badge rounded-pill bg-body-secondary text-body border" v-if="record.authProviderId">JWT</span>
                                                             <span class="badge rounded-pill bg-body-secondary text-body border" v-if="record.outboundAuthProfileId">Outbound</span>
-                                                            <span class="badge rounded-pill bg-body-secondary text-muted border" v-if="!record.requireApiKey && !record.authProviderId && !record.outboundAuthProfileId">Public</span>
+                                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" v-if="record.isRequestEncrypted">
+                                                                <i class="fas fa-lock me-1"></i>Enc Req
+                                                            </span>
+                                                            <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle" v-if="record.isResponseEncrypted">
+                                                                <i class="fas fa-lock me-1"></i>Enc Res
+                                                            </span>
+                                                            <span class="badge rounded-pill bg-body-secondary text-muted border" v-if="!record.requireApiKey && !record.authProviderId && !record.outboundAuthProfileId && !record.isRequestEncrypted && !record.isResponseEncrypted">Public</span>
                                                         </div>
                                                     </td>
                                                     <td><code class="small">{{ record.upstreamPathTemplate }}</code></td>
@@ -168,8 +174,8 @@
                 <div id="formModal" class="modal fade" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
                     <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: 92vw; width: 1400px;">
                         <form name="formModal" id="dataForm" method="post" autocomplete="off" data-parsley-validate="" data-parsley-excluded="input[type=button], input[type=submit], input[type=reset], input[type=hidden], :disabled">
-                            <div class="modal-content border shadow">
-                                <div class="modal-header border-bottom py-3 custom-modal-header text-white">
+                            <div class="modal-content border-0 shadow-lg overflow-hidden">
+                                <div class="modal-header py-3 custom-modal-header text-white">
                                     <h5 class="modal-title fw-semibold text-white">
                                         <i v-bind:class="['fas', ActionModeIcon()]" class="me-2"></i>
                                         {{ actionMode }} Gateway Route
@@ -341,13 +347,37 @@
                                                 <div class="tab-pane fade" id="v-inbound">
                                                     <h6 class="fw-semibold text-body mb-3 pb-2 border-bottom">Inbound Authentication</h6>
                                                     <div class="row g-3">
-                                                        <div class="col-md-6">
-                                                            <div class="p-3 border rounded bg-body-secondary">
+                                                        <div class="col-md-4">
+                                                            <div class="p-3 border rounded bg-body-secondary h-100">
                                                                 <div class="form-check form-switch mb-1">
                                                                     <input class="form-check-input" type="checkbox" id="chkApiKey" v-model="formData.requireApiKey">
                                                                     <label class="form-check-label fw-medium text-body" for="chkApiKey">Require API Key</label>
                                                                 </div>
                                                                 <small class="text-body-secondary">Enforces X-Api-Key / X-Client-Id at the edge</small>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="col-md-4">
+                                                            <div class="p-3 border rounded bg-body-secondary h-100">
+                                                                <div class="form-check form-switch mb-1">
+                                                                    <input class="form-check-input" type="checkbox" id="chkEncryptRequest" v-model="formData.isRequestEncrypted">
+                                                                    <label class="form-check-label fw-medium text-body" for="chkEncryptRequest">
+                                                                        <i class="fas fa-arrow-circle-up me-1 text-success"></i>Encrypt Request
+                                                                    </label>
+                                                                </div>
+                                                                <small class="text-body-secondary">Decrypts incoming <code>data</code> &amp; attachments</small>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="col-md-4">
+                                                            <div class="p-3 border rounded bg-body-secondary h-100">
+                                                                <div class="form-check form-switch mb-1">
+                                                                    <input class="form-check-input" type="checkbox" id="chkEncryptResponse" v-model="formData.isResponseEncrypted">
+                                                                    <label class="form-check-label fw-medium text-body" for="chkEncryptResponse">
+                                                                        <i class="fas fa-arrow-circle-down me-1 text-primary"></i>Encrypt Response
+                                                                    </label>
+                                                                </div>
+                                                                <small class="text-body-secondary">Encrypts outgoing <code>data</code> field (AES-256-GCM)</small>
                                                             </div>
                                                         </div>
 
@@ -703,8 +733,8 @@
 
             <div id="viewModal" class="modal fade" tabindex="-1" data-bs-backdrop="static">
                 <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: 92vw; width: 1400px;">
-                    <div class="modal-content border shadow" v-if="viewData">
-                        <div class="modal-header border-bottom py-3 custom-modal-header text-white">
+                    <div class="modal-content border-0 shadow-lg overflow-hidden" v-if="viewData">
+                        <div class="modal-header py-3 custom-modal-header text-white">
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <code class="fw-semibold text-warning bg-transparent p-0">{{ viewData.code }}</code>
                                 <span class="fw-semibold text-white">{{ viewData.name }}</span>
@@ -724,10 +754,12 @@
                                 <div class="col-6 col-md-3">
                                     <div class="p-2 bg-body rounded border text-center h-100">
                                         <small class="text-body-secondary d-block text-uppercase fw-medium" style="font-size:0.68rem;">Inbound Auth</small>
-                                        <span v-if="viewData.requireApiKey || viewData.authProviderId" class="text-body">
+                                        <span v-if="viewData.requireApiKey || viewData.authProviderId || viewData.isRequestEncrypted || viewData.isResponseEncrypted" class="text-body">
                                             <span v-if="viewData.requireApiKey">API Key</span>
                                             <span v-if="viewData.requireApiKey && viewData.authProviderId"> + </span>
                                             <span v-if="viewData.authProviderId">JWT</span>
+                                            <span v-if="viewData.isRequestEncrypted" class="badge bg-success-subtle text-success border border-success-subtle ms-1">Enc Req</span>
+                                            <span v-if="viewData.isResponseEncrypted" class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">Enc Res</span>
                                         </span>
                                         <span v-else class="text-body-secondary">Public</span>
                                     </div>
@@ -907,9 +939,16 @@
 </div>
 
 <style>
+    #formModal .modal-content,
+    #viewModal .modal-content {
+        border: none !important;
+        overflow: hidden;
+    }
+
     .custom-modal-header {
         background-color: #1a1e22 !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-bottom: none !important;
+        margin: 0;
     }
 
     #v-pills-tab .nav-link {

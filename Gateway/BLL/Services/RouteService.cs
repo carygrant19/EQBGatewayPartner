@@ -157,7 +157,9 @@ namespace Gateway.BLL.Services
                         var data = _mapper.Map<Model.Route>(model);
                         data.Code = data.Code.ToUpper();
                         data.RequireApiKey = model.RequireApiKey;
-                        data.OutboundAuthProfileId = model.OutboundAuthProfileId;
+                        data.IsRequestEncrypted = model.IsRequestEncrypted;
+                        data.IsResponseEncrypted = model.IsResponseEncrypted;
+                        data.OutboundAuthProfileId = model.OutboundAuthProfileId; 
                         data.UpstreamPathTemplate = normPath;
                         data.DownstreamPathTemplate = NormalizePathTemplate(data.DownstreamPathTemplate);
 
@@ -261,7 +263,9 @@ namespace Gateway.BLL.Services
 
                         _mapper.Map(model, data);
                         data.RequireApiKey = model.RequireApiKey;
-                        data.OutboundAuthProfileId = model.OutboundAuthProfileId;
+                        data.IsRequestEncrypted = model.IsRequestEncrypted;
+                        data.IsResponseEncrypted = model.IsResponseEncrypted;
+                        data.OutboundAuthProfileId = model.OutboundAuthProfileId; 
                         data.UpstreamPathTemplate = normPath;
                         data.DownstreamPathTemplate = NormalizePathTemplate(data.DownstreamPathTemplate);
 

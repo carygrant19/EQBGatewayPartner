@@ -1,0 +1,30 @@
+2026-12-02 15:31:17.794 +08:00 [INF] Now listening on: https://localhost:7000
+2026-12-02 15:31:17.994 +08:00 [INF] Now listening on: http://localhost:9012
+2026-12-02 15:31:18.332 +08:00 [INF] Application started. Press Ctrl+C to shut down.
+2026-12-02 15:31:18.358 +08:00 [INF] Hosting environment: Development
+2026-12-02 15:31:18.364 +08:00 [INF] Content root path: C:\Users\jalemania\Desktop\Projects\EQB Projects\EQBGatewayPartner\Gateway\Proxy\Gateway.Proxy
+2026-12-02 15:35:38.147 +08:00 [INF] Now listening on: https://localhost:7000
+2026-12-02 15:35:38.348 +08:00 [INF] Now listening on: http://localhost:9012
+2026-12-02 15:35:38.706 +08:00 [INF] Application started. Press Ctrl+C to shut down.
+2026-12-02 15:35:38.734 +08:00 [INF] Hosting environment: Development
+2026-12-02 15:35:38.748 +08:00 [INF] Content root path: C:\Users\jalemania\Desktop\Projects\EQB Projects\EQBGatewayPartner\Gateway\Proxy\Gateway.Proxy
+2026-12-02 15:44:48.480 +08:00 [INF] Now listening on: https://localhost:7000
+2026-12-02 15:44:48.641 +08:00 [INF] Now listening on: http://localhost:9012
+2026-12-02 15:44:48.920 +08:00 [INF] Application started. Press Ctrl+C to shut down.
+2026-12-02 15:44:48.924 +08:00 [INF] Hosting environment: Development
+2026-12-02 15:44:48.930 +08:00 [INF] Content root path: C:\Users\jalemania\Desktop\Projects\EQB Projects\EQBGatewayPartner\Gateway\Proxy\Gateway.Proxy
+2026-12-02 15:45:50.746 +08:00 [INF] Now listening on: https://localhost:7000
+2026-12-02 15:45:50.889 +08:00 [INF] Now listening on: http://localhost:9012
+2026-12-02 15:45:51.246 +08:00 [INF] Application started. Press Ctrl+C to shut down.
+2026-12-02 15:45:51.274 +08:00 [INF] Hosting environment: Development
+2026-12-02 15:45:51.299 +08:00 [INF] Content root path: C:\Users\jalemania\Desktop\Projects\EQB Projects\EQBGatewayPartner\Gateway\Proxy\Gateway.Proxy
+2026-12-02 15:46:43.953 +08:00 [INF] Now listening on: https://localhost:7000
+2026-12-02 15:46:44.086 +08:00 [INF] Now listening on: http://localhost:9012
+2026-12-02 15:46:44.246 +08:00 [INF] Application started. Press Ctrl+C to shut down.
+2026-12-02 15:46:44.281 +08:00 [INF] Hosting environment: Development
+2026-12-02 15:46:44.288 +08:00 [INF] Content root path: C:\Users\jalemania\Desktop\Projects\EQB Projects\EQBGatewayPartner\Gateway\Proxy\Gateway.Proxy
+2026-12-02 16:10:41.327 +08:00 [INF] Now listening on: https://localhost:7000
+2026-12-02 16:10:41.405 +08:00 [INF] Now listening on: http://localhost:9012
+2026-12-02 16:10:41.530 +08:00 [INF] Application started. Press Ctrl+C to shut down.
+2026-12-02 16:10:41.533 +08:00 [INF] Hosting environment: Development
+2026-12-02 16:10:41.536 +08:00 [INF] Content root path: C:\Users\jalemania\Desktop\Projects\EQB Projects\EQBGatewayPartner\Gateway\Proxy\Gateway.Proxy

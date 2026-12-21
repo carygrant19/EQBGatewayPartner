@@ -1,7 +1,7 @@
 ﻿@page
 @model Gateway.Web.Pages.LoginModel
 @{
-    ViewData["Title"] = "Login";
+    ViewData["Title"] = "Login - EQB API Management System";
     Layout = null;
 }
 <!DOCTYPE html>
@@ -9,100 +9,159 @@
 
 <head>
     <meta charset="utf-8" />
-    <title>Portal - Login</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"> 
+    <title>EQB API Management System — Sign In</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
 
     <!-- App favicon -->
+    <link rel="shortcut icon" href="@Url.Content("~/images/EQB_Logo.png")" type="image/png" />
 
-    <link rel="shortcut icon" href="@Url.Content("~/images/eqb_logo_small.png")" type="image/png" />
-
-    <!-- App css --> 
+    <!-- App css -->
     <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" type="text/css" asp-append-version="true" />
     <link href="~/css/icons.min.css" rel="stylesheet" type="text/css" asp-append-version="true" />
-    <link href="~/css/app.min.css" rel="stylesheet" type="text/css"  asp-append-version="true"/>
+    <link href="~/css/app.min.css" rel="stylesheet" type="text/css" asp-append-version="true" />
     <link href="~/css/site.css" rel="stylesheet" type="text/css" asp-append-version="true" />
     <link href="~/css/login.css" rel="stylesheet" type="text/css" asp-append-version="true" />
 </head>
 
-<body>
-    @Html.AntiForgeryToken()
-    <div class="d-flex flex-column min-vh-100 p-5">
-        <section class="flex-grow-1 d-flex justify-content-center align-items-center">
-            <div class="container-fluid">
-                <div class="row d-flex align-items-center">
-                    <!-- Logo Section -->
-                    <div class="col-lg-8 d-flex flex-column flex-lg-row align-items-center justify-content-center logo-section row pb-3">
-                        @*           <img src="~/images/EQB_Logo_HD.png"
-                                 class="img-fluid logo-img w-50" > *@
+<body class="gateway-login-body">
+    <div class="gateway-bg-overlay"></div>
 
+    <div class="d-flex flex-column min-vh-100 position-relative z-1">
+        <main class="flex-grow-1 d-flex align-items-center justify-content-center p-3 p-md-5">
+            <div class="container">
+                <div class="row g-0 gateway-login-wrapper shadow-lg rounded-4 overflow-hidden mx-auto">
 
+                    <!-- Left Panel: Branding & Info (Desktop) -->
+                    <div class="col-lg-7 d-none d-lg-flex flex-column justify-content-between p-5 gateway-brand-panel text-white">
+                        <div>
+                            <div class="d-inline-flex align-items-center bg-white rounded-3 px-3 py-2 shadow-sm mb-4">
+                                <img src="~/images/EQB_Banner.png" alt="Equicom Savings Bank" class="brand-panel-logo" />
+                            </div>
 
-                        @*   <img src="~/images/EQB_Banner_text.png"
-                             class="img-fluid banner-img w-50"
-                                 alt="Equicom Savings Bank"> *@
-                    </div>
+                            <div class="gateway-pill mb-3">
+                                <span class="status-dot"></span>
+                                <span>ENTERPRISE API CONTROL PLANE</span>
+                            </div>
 
-                    <!-- Login Form Section -->
-                    <div class="col-lg-4">
-                        <div class="login-form"> 
-                           @*  <h1 class="text-center">PORTAL APPLICATION</h1> *@
-         @*                    <h1 class="text-center"><badge class="badge bg-danger ">EQB PORTAL</badge></h1> *@
-           @*                  <img src="~/images/EQB_Banner.png"
-                                 class="img-fluid logo-img w-50 text-center">
-                            <div class="divider">
-                                <span></span>
-                            </div> *@
-                            <img id="login-img">
-                            <h1 class="text-center"><b>Sign in</b></h1>
-                            <span><br />Please sign in to access the <b>EQB Gateway Portal</b><br/>&nbsp;</span>
-                            <form method="post" action="" autocomplete=" ">
-                                <div class="mb-3">
-                                    <label>Username</label>
-                                    @Html.TextBoxFor(m => Model.Username, new { @class = "form-control", placeholder = "", required = "required", autocomplete = "new-username" })
-                                </div>
-                                <div class="mb-3">
-                                    <label>Password</label>
-                                    @Html.PasswordFor(m => Model.Password, new { @class = "form-control", placeholder = "**********", required = "required", autocomplete = "new-password" })
-                                </div>
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <div>
-                                        @* @Html.CheckBoxFor(m => m.IsLDAP, new { @class = "form-check-input", id = "IsLDAP" })
-                                        <label for="rememberMe">AD Authentication</label> *@
-                                    </div>
-                                </div>
-                                <button type="submit" class="btn btn-danger w-100">LOGIN <i class="fas fa-sign-in-alt ms-1"></i></button> 
-                            </form> 
-                            
-                            @if (!string.IsNullOrEmpty(Model.Message))
-                            {
-                                <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center p-3 rounded-3 shadow-sm mt-3" role="alert">
-                                    <i class="fas fa-exclamation-circle me-2" style="color: #b02a37; font-size: 1.5rem;"></i>
-                                    <span>@Model.Message</span>
-                                </div>
-                            }
+                            <h1 class="display-6 fw-bold mb-3 text-white">
+                                EQB API Management System
+                            </h1>
+                            <p class="text-white-50 fs-6 mb-4" style="max-width: 460px;">
+                                Centralized platform for partner API routing, payload encryption, access governance, and real-time service monitoring.
+                            </p>
+
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <span class="feature-chip"><i class="fas fa-shield-alt me-2"></i>AES-256-GCM Encryption</span>
+                                <span class="feature-chip"><i class="fas fa-key me-2"></i>mTLS &amp; JWT Auth</span>
+                                <span class="feature-chip"><i class="fas fa-route me-2"></i>Dynamic Routing</span>
+                                <span class="feature-chip"><i class="fas fa-tachometer-alt me-2"></i>Rate Limiting &amp; Audit</span>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 border-top border-white border-opacity-10 d-flex align-items-center justify-content-between small text-white-50">
+                            <span><i class="fas fa-lock me-1 text-danger"></i> Authorized Personnel Only</span>
+                            <span>Equicom Savings Bank</span>
                         </div>
                     </div>
+
+                    <!-- Right Panel: Login Form -->
+                    <div class="col-lg-5 bg-white p-4 p-md-5 d-flex flex-column justify-content-center">
+                        <div class="text-center mb-4">
+                            <img src="~/images/EQB_Banner.png" alt="Equicom Savings Bank" class="login-card-logo mb-3 d-lg-none" />
+                            <div class="d-none d-lg-inline-flex align-items-center justify-content-center gateway-icon-badge mb-3">
+                                <img src="~/images/EQB_Logo.png" alt="EQB" style="height: 28px; width: auto;" />
+                            </div>
+                            <h3 class="fw-bold text-dark mb-1">Sign In</h3>
+                            <p class="text-muted small mb-0">
+                                Enter your credentials to access the <strong>EQB API Management System</strong>
+                            </p>
+                        </div>
+
+                        <form method="post" action="" autocomplete="off">
+                            @Html.AntiForgeryToken()
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold text-secondary">Username</label>
+                                <div class="input-group gateway-input-group">
+                                    <span class="input-group-text"><i class="fas fa-user text-muted"></i></span>
+                                    @Html.TextBoxFor(m => Model.Username, new
+                                    {
+                                        @class = "form-control",
+                                        placeholder = "Enter your username",
+                                        required = "required",
+                                        autocomplete = "username"
+                                    })
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="form-label small fw-semibold text-secondary">Password</label>
+                                <div class="input-group gateway-input-group">
+                                    <span class="input-group-text"><i class="fas fa-lock text-muted"></i></span>
+                                    @Html.PasswordFor(m => Model.Password, new
+                                    {
+                                        @class = "form-control",
+                                        id = "Password",
+                                        placeholder = "••••••••••••",
+                                        required = "required",
+                                        autocomplete = "current-password"
+                                    })
+                                    <button type="button" class="btn btn-outline-secondary border-start-0 toggle-password-btn" id="togglePassword" title="Show/Hide Password">
+                                        <i class="fas fa-eye" id="togglePasswordIcon"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-danger gateway-submit-btn w-100 py-2 fw-semibold">
+                                SIGN IN <i class="fas fa-arrow-right ms-2"></i>
+                            </button>
+                        </form>
+
+                        @if (!string.IsNullOrEmpty(Model.Message))
+                        {
+                            <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center p-3 rounded-3 shadow-sm mt-3 mb-0 small" role="alert">
+                                <i class="fas fa-exclamation-circle me-2 fs-5 text-danger"></i>
+                                <div>@Model.Message</div>
+                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                            </div>
+                        }
+                    </div>
+
                 </div>
-            </div> 
-        </section>
-        <!-- Footer Section -->
-        <footer class="text-center py-3">
-            &copy; 
-            <script>
-                            document.write(new Date().getFullYear())
-            </script>
-            <span class="text-danger">Equicom Savings Bank</span> All Rights Reserved.
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="text-center py-3 small text-white-50">
+            &copy; <span id="currentYear"></span>
+            <span class="text-white fw-semibold">Equicom Savings Bank</span>. All Rights Reserved.
         </footer>
     </div>
+
     <script src="~/lib/jquery/dist/jquery.js"></script>
-    <script src="~/lib/bootstrap/js/bootstrap.min.js"></script>  
+    <script src="~/lib/bootstrap/js/bootstrap.min.js"></script>
     <script>
-        // Refresh page every 50 minutes (3000000 ms)
-        setInterval(() => {
-            console.log("Refreshing login page to keep it valid...");
-            window.location.reload(); // simple, safe page reload
-        }, 15 * 60 * 1000); // 50 minutes
+            document.getElementById("currentYear").textContent = new Date().getFullYear();
+
+            const toggleBtn = document.getElementById("togglePassword");
+            const passwordInput = document.getElementById("Password");
+            const toggleIcon = document.getElementById("togglePasswordIcon");
+
+            if (toggleBtn && passwordInput) {
+                toggleBtn.addEventListener("click", () => {
+                    const isPassword = passwordInput.type === "password";
+                    passwordInput.type = isPassword ? "text" : "password";
+                    toggleIcon.classList.toggle("fa-eye", !isPassword);
+                    toggleIcon.classList.toggle("fa-eye-slash", isPassword);
+                });
+            }
+
+            // Refresh page every 15 minutes to keep antiforgery token valid
+            setInterval(() => {
+                window.location.reload();
+            }, 15 * 60 * 1000);
     </script>
 </body>
+
 </html>

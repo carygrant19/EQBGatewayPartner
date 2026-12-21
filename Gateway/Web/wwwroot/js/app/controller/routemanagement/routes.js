@@ -54,6 +54,8 @@ const controller = createApp({
             isActive: true,
             isWebSocket: false,
             requireApiKey: true,
+            isRequestEncrypted: false,
+            isResponseEncrypted: false,
             enableCatchAll: false,
             upstreamBase: "",
             downstreamBase: "",
@@ -282,6 +284,8 @@ const controller = createApp({
             formData.isActive = true;
             formData.isWebSocket = false;
             formData.requireApiKey = true;
+            formData.isRequestEncrypted = false;
+            formData.isResponseEncrypted = false;
             formData.enableCatchAll = false;
             formData.upstreamBase = "";
             formData.downstreamBase = "";
