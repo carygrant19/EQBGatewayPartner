@@ -1,12 +1,20 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using PortalMicroService.Data;
 using PortalMicroService.Services; 
+using PortalMicroService.Services.IService.v1;
+using PortalMicroService.Services.v1;
 using Scalar.AspNetCore;
 using System.Text;
-using Microsoft.AspNetCore.Mvc.ApplicationParts;
 
 var builder = WebApplication.CreateBuilder(args);
+// Sa Program.cs:
+builder.Services.AddDbContext<PortalDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("Portal")!));
+ 
 
 // Add services to the container.
 builder.Services.AddControllers()
@@ -91,7 +99,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
-
+app.UseMiddleware<PortalMicroService.Middleware.PortalRequestLoggingMiddleware>();
 app.MapControllers();
 
 app.Run();

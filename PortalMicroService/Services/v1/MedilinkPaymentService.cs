@@ -1,10 +1,13 @@
 ﻿using Common.Services.IService;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using PortalMicroService.Data;
 using PortalMicroService.Services.IService.v1;
 using System.Data;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using ApiResponse = Common.DTOs.Response.Api;
@@ -19,7 +22,8 @@ namespace PortalMicroService.Services.v1
         IConfiguration configuration,
         ILogger<MedilinkPaymentService> logger,
         IHttpClientFactory httpClientFactory,
-        ITransactionLogService transactionLogService) : IMedilinkPaymentService
+        ITransactionLogService transactionLogService,
+        PortalDbContext dbContext) : IMedilinkPaymentService
     {
         private const string ModuleName = "MEDILINK";
 
@@ -37,8 +41,8 @@ namespace PortalMicroService.Services.v1
         private readonly ILogger<MedilinkPaymentService> _logger = logger;
         private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
         private readonly ITransactionLogService _transactionLogService = transactionLogService;
+        private readonly PortalDbContext _dbContext = dbContext;
 
-        private readonly string _conString = configuration["ConnectionStrings:Portal"]!;
         private readonly string _defaultCompanyId = configuration["PaymentConfig:DefaultCompanyId"] ?? "PH0011900";
         private readonly string _eqbTxnType = configuration["PaymentConfig:Temenos:EqbTransactionType"] ?? "AC";
         private readonly string _instapayTxnType = configuration["PaymentConfig:Temenos:InstapayTransactionType"] ?? "AC";
@@ -55,6 +59,11 @@ namespace PortalMicroService.Services.v1
             configuration["MicroServiceConfig:TemenosMicroService:Endpoints:Reversal"]
             ?? configuration["MicroServiceConfig:TemonosMicroService:Endpoints:Reversal"]
             ?? "api/v1/casa/Transaction/reverse";
+
+        private readonly string _temenosAccountDetailsPath =
+            configuration["MicroServiceConfig:TemenosMicroService:Endpoints:AccountDetails"]
+            ?? configuration["MicroServiceConfig:TemonosMicroService:Endpoints:AccountDetails"]
+            ?? "api/v1/casa/Account/details";
 
         private readonly string _instapayFtPath =
             configuration["MicroServiceConfig:InstapayMicroService:Endpoints:FundTransfer"]
@@ -98,13 +107,28 @@ namespace PortalMicroService.Services.v1
                     };
                 }
 
+                string referenceNo = string.IsNullOrWhiteSpace(request.ReferenceNo)
+                    ? $"MDL{DateTime.Now:yyyyMMddHHmmssfff}"
+                    : request.ReferenceNo.Trim();
+
+                bool exists = await _dbContext.MedilinkTransactions
+                    .AsNoTracking()
+                    .AnyAsync(t => t.ReferenceNo == referenceNo);
+
+                if (exists)
+                {
+                    return new ApiResponse.Response<DTOResponse.MedilinkTransferResponse>
+                    {
+                        Success = false,
+                        Message = $"ReferenceNo '{referenceNo}' already exists."
+                    };
+                }
+
                 var entity = new Model.MedilinkTransaction
                 {
                     Type = mode,
                     BranchCode = request.BranchCode.Trim(),
-                    ReferenceNo = string.IsNullOrWhiteSpace(request.ReferenceNo)
-                        ? $"MDL{DateTime.Now:yyyyMMddHHmmssfff}"
-                        : request.ReferenceNo.Trim(),
+                    ReferenceNo = referenceNo,
                     AccountType = request.AccountType.Trim(),
                     CompanyId = request.CompanyId?.Trim(),
                     Amount = request.Amount,
@@ -124,64 +148,8 @@ namespace PortalMicroService.Services.v1
                     Status = "PENDING"
                 };
 
-                using var con = new SqlConnection(_conString);
-                await con.OpenAsync();
-
-                const string checkSql = "SELECT COUNT(1) FROM [dbo].[transaction_mdl] WHERE [ReferenceNo] = @ReferenceNo";
-                using (var checkCmd = new SqlCommand(checkSql, con))
-                {
-                    checkCmd.Parameters.Add("@ReferenceNo", SqlDbType.NVarChar, 50).Value = entity.ReferenceNo;
-                    int exists = Convert.ToInt32(await checkCmd.ExecuteScalarAsync());
-                    if (exists > 0)
-                    {
-                        return new ApiResponse.Response<DTOResponse.MedilinkTransferResponse>
-                        {
-                            Success = false,
-                            Message = $"ReferenceNo '{entity.ReferenceNo}' already exists."
-                        };
-                    }
-                }
-
-                const string insertSql = @"
-                    INSERT INTO [dbo].[transaction_mdl]
-                    (
-                        [Type], [BranchCode], [ReferenceNo], [AccountType], [CompanyId],
-                        [Amount], [SenderName], [SenderAccount], [RecipientName], [RecipientAccount],
-                        [RecipientBankCode], [RecipientBankName], [RecipientAddress], [RecipientMobile],
-                        [IdentityProof], [Remarks], [EncodedBy], [EncodedDate], [TraceNo], [Status]
-                    )
-                    OUTPUT INSERTED.[Id]
-                    VALUES
-                    (
-                        @Type, @BranchCode, @ReferenceNo, @AccountType, @CompanyId,
-                        @Amount, @SenderName, @SenderAccount, @RecipientName, @RecipientAccount,
-                        @RecipientBankCode, @RecipientBankName, @RecipientAddress, @RecipientMobile,
-                        @IdentityProof, @Remarks, @EncodedBy, @EncodedDate, @TraceNo, @Status
-                    );";
-
-                using var cmd = new SqlCommand(insertSql, con);
-                cmd.Parameters.Add("@Type", SqlDbType.NVarChar, 50).Value = entity.Type;
-                cmd.Parameters.Add("@BranchCode", SqlDbType.NVarChar, 20).Value = entity.BranchCode;
-                cmd.Parameters.Add("@ReferenceNo", SqlDbType.NVarChar, 50).Value = entity.ReferenceNo;
-                cmd.Parameters.Add("@AccountType", SqlDbType.NVarChar, 50).Value = entity.AccountType;
-                cmd.Parameters.Add("@CompanyId", SqlDbType.VarChar, 50).Value = (object?)entity.CompanyId ?? DBNull.Value;
-                cmd.Parameters.Add("@Amount", SqlDbType.Decimal).Value = entity.Amount;
-                cmd.Parameters.Add("@SenderName", SqlDbType.NVarChar, 100).Value = entity.SenderName;
-                cmd.Parameters.Add("@SenderAccount", SqlDbType.NVarChar, 50).Value = entity.SenderAccount;
-                cmd.Parameters.Add("@RecipientName", SqlDbType.NVarChar, 100).Value = entity.RecipientName;
-                cmd.Parameters.Add("@RecipientAccount", SqlDbType.NVarChar, 50).Value = entity.RecipientAccount;
-                cmd.Parameters.Add("@RecipientBankCode", SqlDbType.NVarChar, 10).Value = entity.RecipientBankCode;
-                cmd.Parameters.Add("@RecipientBankName", SqlDbType.NVarChar, 100).Value = entity.RecipientBankName;
-                cmd.Parameters.Add("@RecipientAddress", SqlDbType.NVarChar, 500).Value = (object?)entity.RecipientAddress ?? DBNull.Value;
-                cmd.Parameters.Add("@RecipientMobile", SqlDbType.NVarChar, 20).Value = (object?)entity.RecipientMobile ?? DBNull.Value;
-                cmd.Parameters.Add("@IdentityProof", SqlDbType.NVarChar, 100).Value = entity.IdentityProof;
-                cmd.Parameters.Add("@Remarks", SqlDbType.NVarChar, 500).Value = (object?)entity.Remarks ?? DBNull.Value;
-                cmd.Parameters.Add("@EncodedBy", SqlDbType.Int).Value = entity.EncodedBy;
-                cmd.Parameters.Add("@EncodedDate", SqlDbType.DateTime2).Value = entity.EncodedDate;
-                cmd.Parameters.Add("@TraceNo", SqlDbType.VarChar, 50).Value = (object?)entity.TraceNo ?? DBNull.Value;
-                cmd.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = entity.Status!;
-
-                entity.Id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+                _dbContext.MedilinkTransactions.Add(entity);
+                await _dbContext.SaveChangesAsync();
 
                 _logger.LogInformation("Medilink transfer request saved | Id: {Id} | Ref: {Ref} | Mode: {Mode}", entity.Id, entity.ReferenceNo, entity.Type);
 
@@ -189,7 +157,7 @@ namespace PortalMicroService.Services.v1
                 response.Message = "Transfer request saved and queued for approval.";
                 response.Data = new DTOResponse.MedilinkTransferResponse
                 {
-                    Id = entity.Id,
+                    //Id = entity.Id,
                     ReferenceNo = entity.ReferenceNo,
                     TraceNo = entity.TraceNo ?? string.Empty,
                     PaymentMode = entity.Type,
@@ -214,7 +182,11 @@ namespace PortalMicroService.Services.v1
 
             try
             {
-                var txn = await GetTransactionEntityAsync(referenceNo);
+                string trimmedRef = referenceNo.Trim();
+                var txn = await _dbContext.MedilinkTransactions
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.ReferenceNo == trimmedRef);
+
                 if (txn is null)
                 {
                     response.Success = false;
@@ -272,54 +244,46 @@ namespace PortalMicroService.Services.v1
                 DateTime startDate = date.Date;
                 DateTime endDate = startDate.AddDays(1);
 
-                const string sql = @"
-                    SELECT
-                        [Id], [Type], [BranchCode], [ReferenceNo], [TraceNo], [Amount],
-                        [SenderAccount], [RecipientAccount], [RecipientBankCode], [RecipientBankName],
-                        [Status], [DebitStatus], [DebitRefNo], [DebitReversed],
-                        [CreditStatus], [CreditRefNo], [EncodedDate], [ProcessedDate]
-                    FROM [dbo].[transaction_mdl]
-                    WHERE [EncodedDate] >= @StartDate AND [EncodedDate] < @EndDate
-                      AND (@PaymentMode IS NULL OR [Type] = @PaymentMode)
-                      AND (@Status IS NULL OR [Status] = @Status)
-                    ORDER BY [EncodedDate] ASC";
+                var query = _dbContext.MedilinkTransactions
+                    .AsNoTracking()
+                    .Where(t => t.EncodedDate >= startDate && t.EncodedDate < endDate);
 
-                using var con = new SqlConnection(_conString);
-                using var cmd = new SqlCommand(sql, con);
-                cmd.Parameters.Add("@StartDate", SqlDbType.DateTime2).Value = startDate;
-                cmd.Parameters.Add("@EndDate", SqlDbType.DateTime2).Value = endDate;
-                cmd.Parameters.Add("@PaymentMode", SqlDbType.NVarChar, 50).Value =
-                    string.IsNullOrWhiteSpace(paymentMode) ? DBNull.Value : paymentMode.Trim().ToUpperInvariant();
-                cmd.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value =
-                    string.IsNullOrWhiteSpace(status) ? DBNull.Value : status.Trim().ToUpperInvariant();
-
-                await con.OpenAsync();
-                using var reader = await cmd.ExecuteReaderAsync();
-
-                while (await reader.ReadAsync())
+                if (!string.IsNullOrWhiteSpace(paymentMode))
                 {
-                    response.Data.Add(new DTOResponse.MedilinkReconTransactionResponse
-                    {
-                        //Id = Convert.ToInt64(reader["Id"]),
-                        PaymentMode = reader["Type"].ToString()!,
-                        BranchCode = reader["BranchCode"].ToString()!,
-                        ReferenceNo = reader["ReferenceNo"].ToString()!,
-                        TraceNo = reader["TraceNo"] as string,
-                        Amount = Convert.ToDecimal(reader["Amount"]),
-                        SenderAccount = reader["SenderAccount"].ToString()!,
-                        RecipientAccount = reader["RecipientAccount"].ToString()!,
-                        RecipientBankCode = reader["RecipientBankCode"].ToString()!,
-                        RecipientBankName = reader["RecipientBankName"].ToString()!,
-                        Status = reader["Status"] as string,
-                        DebitStatus = reader["DebitStatus"] as string,
-                        DebitRefNo = reader["DebitRefNo"] as string,
-                        DebitReversed = reader["DebitReversed"] == DBNull.Value ? null : Convert.ToInt32(reader["DebitReversed"]),
-                        CreditStatus = reader["CreditStatus"] as string,
-                        CreditRefNo = reader["CreditRefNo"] as string,
-                        EncodedDate = Convert.ToDateTime(reader["EncodedDate"]),
-                        ProcessedDate = reader["ProcessedDate"] == DBNull.Value ? null : Convert.ToDateTime(reader["ProcessedDate"])
-                    });
+                    string modeFilter = paymentMode.Trim().ToUpperInvariant();
+                    query = query.Where(t => t.Type == modeFilter);
                 }
+
+                if (!string.IsNullOrWhiteSpace(status))
+                {
+                    string statusFilter = status.Trim().ToUpperInvariant();
+                    query = query.Where(t => t.Status == statusFilter);
+                }
+
+                response.Data = await query
+                    .OrderBy(t => t.EncodedDate)
+                    .Select(t => new DTOResponse.MedilinkReconTransactionResponse
+                    {
+                        //Id = t.Id,
+                        PaymentMode = t.Type,
+                        BranchCode = t.BranchCode,
+                        ReferenceNo = t.ReferenceNo,
+                        TraceNo = t.TraceNo,
+                        Amount = t.Amount,
+                        SenderAccount = t.SenderAccount,
+                        RecipientAccount = t.RecipientAccount,
+                        RecipientBankCode = t.RecipientBankCode,
+                        RecipientBankName = t.RecipientBankName,
+                        Status = t.Status,
+                        DebitStatus = t.DebitStatus,
+                        DebitRefNo = t.DebitRefNo,
+                        DebitReversed = t.DebitReversed,
+                        CreditStatus = t.CreditStatus,
+                        CreditRefNo = t.CreditRefNo,
+                        EncodedDate = t.EncodedDate,
+                        ProcessedDate = t.ProcessedDate
+                    })
+                    .ToListAsync();
 
                 response.Success = true;
                 response.Message = $"Daily recon retrieved for {startDate:yyyy-MM-dd} ({response.Data.Count} records).";
@@ -358,7 +322,10 @@ namespace PortalMicroService.Services.v1
 
             try
             {
-                var existing = await GetTransactionEntityAsync(refNo);
+                var existing = await _dbContext.MedilinkTransactions
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.ReferenceNo == refNo);
+
                 if (existing is null)
                 {
                     return new ApiResponse.Response<DTOResponse.MedilinkApprovalResponse>
@@ -384,19 +351,7 @@ namespace PortalMicroService.Services.v1
                     };
                 }
 
-                string spResult;
-                using (var con = new SqlConnection(_conString))
-                using (var cmd = new SqlCommand("sp_Transaction_Approve", con))
-                {
-                    cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@Module", SqlDbType.NVarChar, 50).Value = ModuleName;
-                    cmd.Parameters.Add("@ReferenceNo", SqlDbType.VarChar, 50).Value = refNo;
-                    cmd.Parameters.Add("@UserId", SqlDbType.Int).Value = request.UserId;
-                    cmd.Parameters.Add("@Remark", SqlDbType.NVarChar, 500).Value = request.Remark?.Trim() ?? string.Empty;
-
-                    await con.OpenAsync();
-                    spResult = (await cmd.ExecuteScalarAsync())?.ToString()?.Trim().ToUpperInvariant() ?? "FAILED";
-                }
+                string spResult = await ExecuteApprovalSpAsync("sp_Transaction_Approve", refNo, request.UserId, request.Remark?.Trim() ?? string.Empty);
 
                 _logger.LogInformation("sp_Transaction_Approve Result | Ref: {Ref} | User: {UserId} | Result: {Result}", refNo, request.UserId, spResult);
 
@@ -470,7 +425,10 @@ namespace PortalMicroService.Services.v1
 
             try
             {
-                var existing = await GetTransactionEntityAsync(refNo);
+                var existing = await _dbContext.MedilinkTransactions
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.ReferenceNo == refNo);
+
                 if (existing is null)
                 {
                     return new ApiResponse.Response<DTOResponse.MedilinkApprovalResponse>
@@ -496,19 +454,7 @@ namespace PortalMicroService.Services.v1
                     };
                 }
 
-                string spResult;
-                using (var con = new SqlConnection(_conString))
-                using (var cmd = new SqlCommand("sp_Transaction_Cancel", con))
-                {
-                    cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@Module", SqlDbType.NVarChar, 50).Value = ModuleName;
-                    cmd.Parameters.Add("@ReferenceNo", SqlDbType.VarChar, 50).Value = refNo;
-                    cmd.Parameters.Add("@UserId", SqlDbType.Int).Value = request.UserId;
-                    cmd.Parameters.Add("@Remark", SqlDbType.NVarChar, 500).Value = request.Remark.Trim();
-
-                    await con.OpenAsync();
-                    spResult = (await cmd.ExecuteScalarAsync())?.ToString()?.Trim().ToUpperInvariant() ?? "FAILED";
-                }
+                string spResult = await ExecuteApprovalSpAsync("sp_Transaction_Cancel", refNo, request.UserId, request.Remark.Trim());
 
                 _logger.LogInformation("sp_Transaction_Cancel Result | Ref: {Ref} | User: {UserId} | Result: {Result}", refNo, request.UserId, spResult);
 
@@ -555,8 +501,14 @@ namespace PortalMicroService.Services.v1
             var stopwatch = Stopwatch.StartNew();
             DateTime txnStart = DateTime.Now;
 
-            bool claimed = await TryClaimForProcessingAsync(referenceNo);
-            if (!claimed)
+            // Atomic Claim via EF Core ExecuteUpdateAsync (APPROVED -> PROCESSING)
+            int claimedRows = await _dbContext.MedilinkTransactions
+                .Where(t => t.ReferenceNo == referenceNo && t.Status == "APPROVED")
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(t => t.Status, "PROCESSING")
+                    .SetProperty(t => t.UpdateDate, DateTime.Now));
+
+            if (claimedRows != 1)
             {
                 return new ApiResponse.Response<DTOResponse.MedilinkApprovalResponse>
                 {
@@ -571,7 +523,10 @@ namespace PortalMicroService.Services.v1
                 };
             }
 
-            var txn = await GetTransactionEntityAsync(referenceNo);
+            // Load tracked entity for EF Core update
+            var txn = await _dbContext.MedilinkTransactions
+                .FirstOrDefaultAsync(t => t.ReferenceNo == referenceNo);
+
             if (txn is null)
             {
                 return new ApiResponse.Response<DTOResponse.MedilinkApprovalResponse>
@@ -618,8 +573,96 @@ namespace PortalMicroService.Services.v1
                 txn.TransactionTime = (decimal)stopwatch.Elapsed.TotalSeconds;
                 txn.UpdateDate = DateTime.Now;
 
-                await UpdateTransactionResultAsync(txn);
+                await _dbContext.SaveChangesAsync();
                 return BuildApprovalResponse(txn, false, txn.DebitStatusMessage!);
+            }
+
+            // STEP 0 (INSTAPAY ONLY): Fetch sender account details from Temenos before debiting
+            string senderBirthDate = string.Empty;
+            string senderBirthPlace = string.Empty;
+            string senderBirthCountry = string.Empty;
+            string receiverMobileNo = txn.RecipientMobile?.Trim() ?? string.Empty;
+
+            if (mode == "INSTAPAY")
+            {
+                TemenosAccountDetailsData? accountDetails = null;
+                string? accountDetailsError = null;
+
+                try
+                {
+                    var detailsRes = await CallTemenosAccountDetailsAsync(txn.SenderAccount);
+                    if (detailsRes.Success && detailsRes.Data is not null)
+                    {
+                        accountDetails = detailsRes.Data;
+                    }
+                    else
+                    {
+                        accountDetailsError = detailsRes.Errors?.FirstOrDefault()?.Message
+                            ?? detailsRes.Message
+                            ?? $"Unable to retrieve account details for {txn.SenderAccount}.";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Temenos API Account Details Exception | Ref: {Ref} | AccountNo: {AccountNo}", txn.ReferenceNo, txn.SenderAccount);
+                    await _transactionLogService.LogExceptionAsync("MedilinkPaymentService.TemenosAccountDetailsApi", ex);
+                    accountDetailsError = ex.Message;
+                }
+
+                if (accountDetails is null)
+                {
+                    stopwatch.Stop();
+                    txn.Status = "FAILED";
+                    txn.DebitStatus = "ERROR";
+                    txn.DebitStatusMessage = Truncate($"Failed to retrieve sender account details for INSTAPAY: {accountDetailsError}", 500);
+                    txn.TransactionEnd = DateTime.Now;
+                    txn.ProcessedDate = txn.TransactionEnd;
+                    txn.TransactionTime = (decimal)stopwatch.Elapsed.TotalSeconds;
+                    txn.UpdateDate = DateTime.Now;
+
+                    await _dbContext.SaveChangesAsync();
+                    return BuildApprovalResponse(txn, false, txn.DebitStatusMessage!);
+                }
+
+                bool isIndividual = string.Equals(accountDetails.Description?.Trim(), "individual", StringComparison.OrdinalIgnoreCase);
+
+                senderBirthDate = FormatBirthDate(isIndividual ? accountDetails.BirthDate : accountDetails.InCorpDate);
+                senderBirthPlace = (isIndividual ? accountDetails.BirthPlace : accountDetails.InCorpPlace)?.Trim() ?? string.Empty;
+                senderBirthCountry = accountDetails.Nationality?.Trim() ?? string.Empty;
+
+                if (string.IsNullOrWhiteSpace(receiverMobileNo))
+                {
+                    receiverMobileNo = !string.IsNullOrWhiteSpace(accountDetails.Sms)
+                        ? accountDetails.Sms.Trim()
+                        : accountDetails.Phone?.Trim() ?? string.Empty;
+                }
+
+                if (string.IsNullOrWhiteSpace(receiverMobileNo))
+                {
+                    _logger.LogWarning("No mobile number available for INSTAPAY request | Ref: {Ref} | SenderAccount: {AccountNo}", txn.ReferenceNo, txn.SenderAccount);
+                }
+
+                var missingFields = new List<string>();
+                if (string.IsNullOrWhiteSpace(senderBirthDate)) missingFields.Add("SenderBirthDate");
+                if (string.IsNullOrWhiteSpace(senderBirthPlace)) missingFields.Add("SenderBirthPlace");
+                if (string.IsNullOrWhiteSpace(senderBirthCountry)) missingFields.Add("SenderBirthCountry");
+
+                if (missingFields.Count > 0)
+                {
+                    stopwatch.Stop();
+                    txn.Status = "FAILED";
+                    txn.DebitStatus = "ERROR";
+                    txn.DebitStatusMessage = Truncate(
+                        $"Incomplete sender account details from Temenos for INSTAPAY ({txn.SenderAccount}). Missing: {string.Join(", ", missingFields)}.",
+                        500);
+                    txn.TransactionEnd = DateTime.Now;
+                    txn.ProcessedDate = txn.TransactionEnd;
+                    txn.TransactionTime = (decimal)stopwatch.Elapsed.TotalSeconds;
+                    txn.UpdateDate = DateTime.Now;
+
+                    await _dbContext.SaveChangesAsync();
+                    return BuildApprovalResponse(txn, false, txn.DebitStatusMessage!);
+                }
             }
 
             // STEP 1: DEBIT via Temenos Microservice API
@@ -668,7 +711,7 @@ namespace PortalMicroService.Services.v1
                 txn.TransactionTime = (decimal)stopwatch.Elapsed.TotalSeconds;
                 txn.UpdateDate = DateTime.Now;
 
-                await UpdateTransactionResultAsync(txn);
+                await _dbContext.SaveChangesAsync();
                 return BuildApprovalResponse(txn, false, $"Approved, but Core Banking debit failed: {txn.DebitStatusMessage}");
             }
 
@@ -686,7 +729,7 @@ namespace PortalMicroService.Services.v1
                 txn.TransactionTime = (decimal)stopwatch.Elapsed.TotalSeconds;
                 txn.UpdateDate = DateTime.Now;
 
-                await UpdateTransactionResultAsync(txn);
+                await _dbContext.SaveChangesAsync();
                 return BuildApprovalResponse(txn, true, $"{txn.ReferenceNo} approved and processed successfully via EQB.");
             }
 
@@ -703,10 +746,13 @@ namespace PortalMicroService.Services.v1
                         SenderName = txn.SenderName,
                         SenderAccountNo = txn.SenderAccount,
                         SenderAccountType = txn.AccountType,
+                        SenderBirthDate = senderBirthDate,
+                        SenderBirthPlace = senderBirthPlace,
+                        SenderBirthCountry = senderBirthCountry,
                         ReceiverName = txn.RecipientName,
                         ReceiverBankCode = txn.RecipientBankCode,
                         ReceiverAccountNo = txn.RecipientAccount,
-                        ReceiverMobileNo = txn.RecipientMobile ?? string.Empty,
+                        ReceiverMobileNo = receiverMobileNo,
                         Amount = txn.Amount.ToString("0.00")
                     };
 
@@ -777,7 +823,7 @@ namespace PortalMicroService.Services.v1
             txn.TransactionTime = (decimal)stopwatch.Elapsed.TotalSeconds;
             txn.UpdateDate = DateTime.Now;
 
-            await UpdateTransactionResultAsync(txn);
+            await _dbContext.SaveChangesAsync();
 
             string finalMsg = creditSucceeded
                 ? $"{txn.ReferenceNo} approved and processed successfully via {mode}."
@@ -788,6 +834,33 @@ namespace PortalMicroService.Services.v1
 
         #region Downstream Microservice HTTP Helpers
 
+        private async Task<ApiResponse.Response<TemenosAccountDetailsData>> CallTemenosAccountDetailsAsync(string accountNo)
+        {
+            var client = _httpClientFactory.CreateClient("TemenosClient");
+            string endpoint = $"{_temenosAccountDetailsPath.TrimStart('/')}?accountNo={Uri.EscapeDataString(accountNo.Trim())}";
+
+            using var requestMsg = new HttpRequestMessage(HttpMethod.Get, endpoint);
+
+            _logger.LogInformation("Calling Temenos API Account Details | Endpoint: {Endpoint} | AccountNo: {AccountNo}", endpoint, accountNo);
+
+            using var httpResponse = await client.SendAsync(requestMsg);
+            string rawBody = await httpResponse.Content.ReadAsStringAsync();
+
+            _logger.LogInformation("Temenos API Account Details Response ({StatusCode}) | AccountNo: {AccountNo} | Body: {Body}", (int)httpResponse.StatusCode, accountNo, rawBody);
+
+            var parsed = TryDeserialize<ApiResponse.Response<TemenosAccountDetailsData>>(rawBody);
+            if (parsed is not null)
+            {
+                return parsed;
+            }
+
+            return new ApiResponse.Response<TemenosAccountDetailsData>
+            {
+                Success = false,
+                Message = $"Temenos Account Details API returned HTTP {(int)httpResponse.StatusCode}: {Truncate(rawBody, 300)}"
+            };
+        }
+
         private async Task<ApiResponse.Response<ExternalDTO.TemenosFundTransferData>> CallTemenosFundTransferAsync(
             string uId,
             string companyId,
@@ -795,18 +868,19 @@ namespace PortalMicroService.Services.v1
         {
             var client = _httpClientFactory.CreateClient("TemenosClient");
             string endpoint = _temenosFtPath.TrimStart('/');
+            string payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
 
             using var requestMsg = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            requestMsg.Headers.TryAddWithoutValidation("uniqueIdentifier", uId);
+            requestMsg.Headers.TryAddWithoutValidation("uId", uId);
             requestMsg.Headers.TryAddWithoutValidation("companyId", companyId);
-            requestMsg.Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
+            requestMsg.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
 
-            _logger.LogInformation("Calling Temenos API FundTransfer | Endpoint: {Endpoint} | UID: {UID}", endpoint, uId);
+            _logger.LogInformation("Calling Temenos API FundTransfer | Endpoint: {Endpoint} | uId: {UID}", endpoint, uId);
 
             using var httpResponse = await client.SendAsync(requestMsg);
             string rawBody = await httpResponse.Content.ReadAsStringAsync();
 
-            _logger.LogInformation("Temenos API FundTransfer Response ({StatusCode}) | UID: {UID} | Body: {Body}", (int)httpResponse.StatusCode, uId, rawBody);
+            _logger.LogInformation("Temenos API FundTransfer Response ({StatusCode}) | uId: {UID} | Body: {Body}", (int)httpResponse.StatusCode, uId, rawBody);
 
             var parsed = TryDeserialize<ApiResponse.Response<ExternalDTO.TemenosFundTransferData>>(rawBody);
             if (parsed is not null)
@@ -821,16 +895,15 @@ namespace PortalMicroService.Services.v1
             };
         }
 
-        private async Task<ApiResponse.Response<object>> CallTemenosReversalAsync(string companyId, string debitRefNo)
+        private async Task<ApiResponse.Response<object>> CallTemenosReversalAsync(
+            string companyId,
+            string debitRefNo)
         {
             var client = _httpClientFactory.CreateClient("TemenosClient");
-            string endpoint = _temenosRevPath
-                .Replace("{referenceNo}", Uri.EscapeDataString(debitRefNo), StringComparison.OrdinalIgnoreCase)
-                .TrimStart('/');
+            string endpoint = $"{_temenosRevPath.TrimStart('/')}?referenceNo={Uri.EscapeDataString(debitRefNo)}";
 
             using var requestMsg = new HttpRequestMessage(HttpMethod.Delete, endpoint);
             requestMsg.Headers.TryAddWithoutValidation("companyId", companyId);
-            requestMsg.Headers.TryAddWithoutValidation("uniqueIdentifier", debitRefNo);
 
             _logger.LogInformation("Calling Temenos API Reversal | Endpoint: {Endpoint} | DebitRef: {Ref}", endpoint, debitRefNo);
 
@@ -857,18 +930,18 @@ namespace PortalMicroService.Services.v1
             ExternalDTO.InstapayFundTransferRequest payload)
         {
             var client = _httpClientFactory.CreateClient("InstapayClient");
-            string endpoint = _instapayFtPath.TrimStart('/');
+            string endpoint = $"{_instapayFtPath.TrimStart('/')}?uId={Uri.EscapeDataString(uId)}";
+            string payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
 
             using var requestMsg = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            requestMsg.Headers.TryAddWithoutValidation("uniqueIdentifier", uId);
-            requestMsg.Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
+            requestMsg.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
 
-            _logger.LogInformation("Calling InstaPay API FundTransfer | Endpoint: {Endpoint} | UID: {UID}", endpoint, uId);
+            _logger.LogInformation("Calling InstaPay API FundTransfer | Endpoint: {Endpoint} | uId: {UID}", endpoint, uId);
 
             using var httpResponse = await client.SendAsync(requestMsg);
             string rawBody = await httpResponse.Content.ReadAsStringAsync();
 
-            _logger.LogInformation("InstaPay API FundTransfer Response ({StatusCode}) | UID: {UID} | Body: {Body}", (int)httpResponse.StatusCode, uId, rawBody);
+            _logger.LogInformation("InstaPay API FundTransfer Response ({StatusCode}) | uId: {UID} | Body: {Body}", (int)httpResponse.StatusCode, uId, rawBody);
 
             return ParseChannelResponse(rawBody, httpResponse.StatusCode);
         }
@@ -878,25 +951,24 @@ namespace PortalMicroService.Services.v1
             ExternalDTO.PesonetFundTransferRequest payload)
         {
             var client = _httpClientFactory.CreateClient("PesonetClient");
-            string endpoint = _pesonetFtPath.TrimStart('/');
+            string endpoint = $"{_pesonetFtPath.TrimStart('/')}?uId={Uri.EscapeDataString(uId)}";
+            string payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
 
             using var requestMsg = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            requestMsg.Headers.TryAddWithoutValidation("uniqueIdentifier", uId);
-            requestMsg.Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
+            requestMsg.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
 
-            _logger.LogInformation("Calling PESONet API FundTransfer | Endpoint: {Endpoint} | UID: {UID}", endpoint, uId);
+            _logger.LogInformation("Calling PESONet API FundTransfer | Endpoint: {Endpoint} | uId: {UID}", endpoint, uId);
 
             using var httpResponse = await client.SendAsync(requestMsg);
             string rawBody = await httpResponse.Content.ReadAsStringAsync();
 
-            _logger.LogInformation("PESONet API FundTransfer Response ({StatusCode}) | UID: {UID} | Body: {Body}", (int)httpResponse.StatusCode, uId, rawBody);
+            _logger.LogInformation("PESONet API FundTransfer Response ({StatusCode}) | uId: {UID} | Body: {Body}", (int)httpResponse.StatusCode, uId, rawBody);
 
             return ParseChannelResponse(rawBody, httpResponse.StatusCode);
         }
 
         private static ExternalDTO.ChannelTransactionResponse ParseChannelResponse(string rawBody, System.Net.HttpStatusCode statusCode)
         {
-            // Supports both wrapped ApiResponse.Response<ChannelTransactionResponse> and direct ChannelTransactionResponse
             var wrapped = TryDeserialize<ApiResponse.Response<ExternalDTO.ChannelTransactionResponse>>(rawBody);
             if (wrapped?.Data is not null)
             {
@@ -929,132 +1001,51 @@ namespace PortalMicroService.Services.v1
             }
         }
 
+        private sealed class TemenosAccountDetailsData
+        {
+            public string? AccountNo { get; set; }
+            public string? Description { get; set; }
+            public string? BirthDate { get; set; }
+            public string? BirthPlace { get; set; }
+            public string? InCorpDate { get; set; }
+            public string? InCorpPlace { get; set; }
+            public string? Nationality { get; set; }
+            public string? Phone { get; set; }
+            public string? Sms { get; set; }
+        }
+
         #endregion
 
-        #region Private DB & Mapping Helpers
+        #region Private EF Core SP & Mapping Helpers
 
-        private async Task<bool> TryClaimForProcessingAsync(string referenceNo)
+        private async Task<string> ExecuteApprovalSpAsync(string spName, string referenceNo, int userId, string remark)
         {
-            const string sql = @"
-                UPDATE [dbo].[transaction_mdl]
-                SET [Status] = 'PROCESSING', [UpdateDate] = GETDATE()
-                WHERE [ReferenceNo] = @ReferenceNo AND [Status] = 'APPROVED';";
+            var pModule = new SqlParameter("@Module", SqlDbType.NVarChar, 50) { Value = ModuleName };
+            var pRefNo = new SqlParameter("@ReferenceNo", SqlDbType.VarChar, 50) { Value = referenceNo };
+            var pUserId = new SqlParameter("@UserId", SqlDbType.Int) { Value = userId };
+            var pRemark = new SqlParameter("@Remark", SqlDbType.NVarChar, 500) { Value = remark };
 
-            using var con = new SqlConnection(_conString);
-            using var cmd = new SqlCommand(sql, con);
-            cmd.Parameters.Add("@ReferenceNo", SqlDbType.NVarChar, 50).Value = referenceNo;
+            var results = await _dbContext.Database
+                .SqlQueryRaw<string>($"EXEC [dbo].[{spName}] @Module, @ReferenceNo, @UserId, @Remark", pModule, pRefNo, pUserId, pRemark)
+                .ToListAsync();
 
-            await con.OpenAsync();
-            int affected = await cmd.ExecuteNonQueryAsync();
-            return affected == 1;
+            return results.FirstOrDefault()?.Trim().ToUpperInvariant() ?? "FAILED";
         }
 
-        private async Task<Model.MedilinkTransaction?> GetTransactionEntityAsync(string referenceNo)
+        private static string FormatBirthDate(string? rawDate)
         {
-            const string sql = "SELECT TOP 1 * FROM [dbo].[transaction_mdl] WHERE [ReferenceNo] = @ReferenceNo";
+            if (string.IsNullOrWhiteSpace(rawDate))
+                return string.Empty;
 
-            using var con = new SqlConnection(_conString);
-            using var cmd = new SqlCommand(sql, con);
-            cmd.Parameters.Add("@ReferenceNo", SqlDbType.NVarChar, 50).Value = referenceNo.Trim();
+            string trimmed = rawDate.Trim();
 
-            await con.OpenAsync();
-            using var reader = await cmd.ExecuteReaderAsync();
-            if (!await reader.ReadAsync()) return null;
+            if (DateTime.TryParseExact(trimmed, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime parsedYmd))
+                return parsedYmd.ToString("yyyy-MM-dd");
 
-            return new Model.MedilinkTransaction
-            {
-                Id = Convert.ToInt64(reader["Id"]),
-                Type = reader["Type"].ToString()!,
-                BranchCode = reader["BranchCode"].ToString()!,
-                ReferenceNo = reader["ReferenceNo"].ToString()!,
-                AccountType = reader["AccountType"].ToString()!,
-                CompanyId = reader["CompanyId"] as string,
-                Amount = Convert.ToDecimal(reader["Amount"]),
-                SenderName = reader["SenderName"].ToString()!,
-                SenderAccount = reader["SenderAccount"].ToString()!,
-                RecipientName = reader["RecipientName"].ToString()!,
-                RecipientAccount = reader["RecipientAccount"].ToString()!,
-                RecipientBankCode = reader["RecipientBankCode"].ToString()!,
-                RecipientBankName = reader["RecipientBankName"].ToString()!,
-                RecipientAddress = reader["RecipientAddress"] as string,
-                RecipientMobile = reader["RecipientMobile"] as string,
-                IdentityProof = reader["IdentityProof"].ToString()!,
-                Remarks = reader["Remarks"] as string,
-                EncodedBy = Convert.ToInt32(reader["EncodedBy"]),
-                EncodedDate = Convert.ToDateTime(reader["EncodedDate"]),
-                ProcessedDate = reader["ProcessedDate"] == DBNull.Value ? null : Convert.ToDateTime(reader["ProcessedDate"]),
-                TraceNo = reader["TraceNo"] as string,
-                Status = reader["Status"] as string,
-                DebitUID = reader["DebitUID"] as string,
-                DebitStatus = reader["DebitStatus"] as string,
-                DebitStatusMessage = reader["DebitStatusMessage"] as string,
-                DebitRefNo = reader["DebitRefNo"] as string,
-                DebitReversed = reader["DebitReversed"] == DBNull.Value ? null : Convert.ToInt32(reader["DebitReversed"]),
-                CreditUID = reader["CreditUID"] as string,
-                CreditStatus = reader["CreditStatus"] as string,
-                CreditStatusMessage = reader["CreditStatusMessage"] as string,
-                CreditRefNo = reader["CreditRefNo"] as string,
-                SChargeUID = reader["SChargeUID"] as string,
-                SChargeStatus = reader["SChargeStatus"] as string,
-                SChargeStatusMessage = reader["SChargeStatusMessage"] as string,
-                SChargeRefNo = reader["SChargeRefNo"] as string,
-                SChargeReversed = reader["SChargeReversed"] == DBNull.Value ? null : Convert.ToInt32(reader["SChargeReversed"]),
-                SFeeUID = reader["SFeeUID"] as string,
-                SFeeStatus = reader["SFeeStatus"] as string,
-                SFeeStatusMessage = reader["SFeeStatusMessage"] as string,
-                SFeeRefNo = reader["SFeeRefNo"] as string,
-                SFeeReversed = reader["SFeeReversed"] == DBNull.Value ? null : Convert.ToInt32(reader["SFeeReversed"]),
-                TransactionStart = reader["TransactionStart"] == DBNull.Value ? null : Convert.ToDateTime(reader["TransactionStart"]),
-                TransactionEnd = reader["TransactionEnd"] == DBNull.Value ? null : Convert.ToDateTime(reader["TransactionEnd"]),
-                TransactionTime = reader["TransactionTime"] == DBNull.Value ? null : Convert.ToDecimal(reader["TransactionTime"]),
-                UpdateDate = reader["UpdateDate"] == DBNull.Value ? null : Convert.ToDateTime(reader["UpdateDate"])
-            };
-        }
+            if (DateTime.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime parsedAny))
+                return parsedAny.ToString("yyyy-MM-dd");
 
-        private async Task UpdateTransactionResultAsync(Model.MedilinkTransaction txn)
-        {
-            const string sql = @"
-                UPDATE [dbo].[transaction_mdl]
-                SET
-                    [Status] = @Status,
-                    [ProcessedDate] = @ProcessedDate,
-                    [DebitUID] = @DebitUID,
-                    [DebitStatus] = @DebitStatus,
-                    [DebitStatusMessage] = @DebitStatusMessage,
-                    [DebitRefNo] = @DebitRefNo,
-                    [DebitReversed] = @DebitReversed,
-                    [CreditUID] = @CreditUID,
-                    [CreditStatus] = @CreditStatus,
-                    [CreditStatusMessage] = @CreditStatusMessage,
-                    [CreditRefNo] = @CreditRefNo,
-                    [TransactionStart] = @TransactionStart,
-                    [TransactionEnd] = @TransactionEnd,
-                    [TransactionTime] = @TransactionTime,
-                    [UpdateDate] = @UpdateDate
-                WHERE [Id] = @Id";
-
-            using var con = new SqlConnection(_conString);
-            using var cmd = new SqlCommand(sql, con);
-
-            cmd.Parameters.Add("@Id", SqlDbType.BigInt).Value = txn.Id;
-            cmd.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = (object?)txn.Status ?? DBNull.Value;
-            cmd.Parameters.Add("@ProcessedDate", SqlDbType.DateTime2).Value = (object?)txn.ProcessedDate ?? DBNull.Value;
-            cmd.Parameters.Add("@DebitUID", SqlDbType.VarChar, 50).Value = (object?)txn.DebitUID ?? DBNull.Value;
-            cmd.Parameters.Add("@DebitStatus", SqlDbType.VarChar, 10).Value = (object?)txn.DebitStatus ?? DBNull.Value;
-            cmd.Parameters.Add("@DebitStatusMessage", SqlDbType.VarChar, 500).Value = (object?)txn.DebitStatusMessage ?? DBNull.Value;
-            cmd.Parameters.Add("@DebitRefNo", SqlDbType.VarChar, 50).Value = (object?)txn.DebitRefNo ?? DBNull.Value;
-            cmd.Parameters.Add("@DebitReversed", SqlDbType.Int).Value = (object?)txn.DebitReversed ?? DBNull.Value;
-            cmd.Parameters.Add("@CreditUID", SqlDbType.VarChar, 50).Value = (object?)txn.CreditUID ?? DBNull.Value;
-            cmd.Parameters.Add("@CreditStatus", SqlDbType.VarChar, 10).Value = (object?)txn.CreditStatus ?? DBNull.Value;
-            cmd.Parameters.Add("@CreditStatusMessage", SqlDbType.VarChar, 500).Value = (object?)txn.CreditStatusMessage ?? DBNull.Value;
-            cmd.Parameters.Add("@CreditRefNo", SqlDbType.VarChar, 50).Value = (object?)txn.CreditRefNo ?? DBNull.Value;
-            cmd.Parameters.Add("@TransactionStart", SqlDbType.DateTime2).Value = (object?)txn.TransactionStart ?? DBNull.Value;
-            cmd.Parameters.Add("@TransactionEnd", SqlDbType.DateTime2).Value = (object?)txn.TransactionEnd ?? DBNull.Value;
-            cmd.Parameters.Add("@TransactionTime", SqlDbType.Decimal).Value = (object?)txn.TransactionTime ?? DBNull.Value;
-            cmd.Parameters.Add("@UpdateDate", SqlDbType.DateTime2).Value = (object?)txn.UpdateDate ?? DateTime.Now;
-
-            await con.OpenAsync();
-            await cmd.ExecuteNonQueryAsync();
+            return trimmed;
         }
 
         private static ApiResponse.Response<DTOResponse.MedilinkApprovalResponse> BuildApprovalResponse(

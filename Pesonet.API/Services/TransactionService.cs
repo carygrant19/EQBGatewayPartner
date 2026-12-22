@@ -1,23 +1,27 @@
-﻿using Newtonsoft.Json;
+﻿using Common.Handlers;
+using Common.Services.IService;
+using Newtonsoft.Json;
 using Pesonet.API.Services.IService;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Model = Pesonet.API.Models;
 using Request = Pesonet.API.DTOs.Request;
 using Response = Pesonet.API.DTOs.Response;
 using Status = Pesonet.API.Models.Status;
-using Model = Pesonet.API.Models;
 
 namespace Pesonet.API.Services
 {
-    public class TransactionService(IConfiguration configuration, ILogger<TransactionService> logger) : ITransactionService
+    public class TransactionService(
+        IConfiguration configuration,
+        ILogger<TransactionService> logger,
+        IHttpClientFactory httpClientFactory,
+        ITransactionLogService transactionLogService) : ITransactionService
     {
-
         private readonly ILogger<TransactionService> _logger = logger;
+        private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
+        private readonly ITransactionLogService _transactionLogService = transactionLogService;
         private readonly string _ftEndpoint = configuration["Endpoints:FundTransfer"]!;
         private readonly string _statusEndpoint = configuration["Endpoints:Status"]!;
-        private readonly string _certFilePath = Path.Combine(AppContext.BaseDirectory, $"{configuration["Config:CertFilePath"]!}");
-        private readonly string _certPassword = $"{configuration["Config:CertPassword"]!}";
         private readonly string _apiKey = $"{configuration["Config:API_KEY"]!}";
         private readonly string _apiSecret = $"{configuration["Config:API_SECRET"]!}";
 
@@ -67,44 +71,30 @@ namespace Pesonet.API.Services
                 fIToFICstmrCdtTrf.CdtTrfTxInf.Add(cdtTrfTxInf);
                 request.FIToFICstmrCdtTrf = fIToFICstmrCdtTrf;
 
-                StringContent content = new(JsonConvert.SerializeObject(request), Encoding.UTF8, "application/json");
+                string rawRequestPayload = JsonConvert.SerializeObject(request);
+                using StringContent content = new(rawRequestPayload, Encoding.UTF8, "application/json");
 
                 _logger.LogInformation("Initiating FundTransfer | uniqueIdentifier: {uId}  | Payload: {@request}", uId, System.Text.Json.JsonSerializer.Serialize(request));
 
-                using HttpClientHandler handler = new()
+                var client = _httpClientFactory.CreateClient("PesonetClient");
+                using HttpRequestMessage httpRequest = new(HttpMethod.Post, _ftEndpoint)
                 {
-                    ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true,
-                    ClientCertificateOptions = ClientCertificateOption.Manual,
+                    Content = content
                 };
 
-               X509Certificate2Collection certificates = X509CertificateLoader.LoadPkcs12CollectionFromFile(
-                    _certFilePath,
-                    _certPassword,
-                    X509KeyStorageFlags.DefaultKeySet | X509KeyStorageFlags.PersistKeySet
-                );
-               handler.ClientCertificates.AddRange(certificates);
-
-                //ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
-                //ServicePointManager.Expect100Continue = true;
-                //ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                //ServicePointManager.DefaultConnectionLimit = 9999;
-
-                using HttpClient client = new(handler);
-                client.Timeout = Timeout.InfiniteTimeSpan;
-
-
-                client.BaseAddress = new Uri(_ftEndpoint);
-                client.DefaultRequestHeaders.TryAddWithoutValidation("Content-Type", "application/json");
-                client.DefaultRequestHeaders.TryAddWithoutValidation("api_key", _apiKey);
+                httpRequest.Headers.TryAddWithoutValidation("api_key", _apiKey);
                 if (string.IsNullOrWhiteSpace(request.FIToFICstmrCdtTrf.GrpHdr.TtlIntrBkSttlmAmt.value))
-                    client.DefaultRequestHeaders.TryAddWithoutValidation("signature", GenerateSignature(null, _apiKey, _apiSecret));
+                    httpRequest.Headers.TryAddWithoutValidation("signature", GenerateSignature(null, _apiKey, _apiSecret));
                 else
-                    client.DefaultRequestHeaders.TryAddWithoutValidation("signature", GenerateSignature(request.FIToFICstmrCdtTrf.GrpHdr.TtlIntrBkSttlmAmt.value, _apiKey, _apiSecret));
+                    httpRequest.Headers.TryAddWithoutValidation("signature", GenerateSignature(request.FIToFICstmrCdtTrf.GrpHdr.TtlIntrBkSttlmAmt.value, _apiKey, _apiSecret));
 
-                HttpResponseMessage httpResponse = await client.PostAsync(_ftEndpoint, content);
+                httpRequest.Options.Set(OutboundLoggingHandler.TransactionIdKey, uId);
+                httpRequest.Options.Set(OutboundLoggingHandler.SkipTraceHeaderKey, true);
 
-                var result = JsonConvert.DeserializeObject(httpResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult())!.ToString()!;
+                using HttpResponseMessage httpResponse = await client.SendAsync(httpRequest);
+                string rawResponse = await httpResponse.Content.ReadAsStringAsync();
 
+                var result = JsonConvert.DeserializeObject(rawResponse)!.ToString()!;
                 Model.Transaction.Response response = JsonConvert.DeserializeObject<Model.Transaction.Response>(result)!;
 
                 dtoResponse = new()
@@ -116,8 +106,6 @@ namespace Pesonet.API.Services
                 };
 
                 _logger.LogInformation("FundTransfer {Status} | uniqueIdentifier: {uId} | Response: {response}", dtoResponse.Status, uId, result);
-
-
             }
             catch (TaskCanceledException ex)
             {
@@ -128,10 +116,10 @@ namespace Pesonet.API.Services
                 };
 
                 _logger.LogError(ex, "FundTransfer Socket Exception | uniqueIdentifier: {UniqueIdentifier} | Response: {@Request}", uId, dtoResponse);
+                await _transactionLogService.LogExceptionAsync("Pesonet.FundTransfer.Timeout", ex);
             }
             catch (System.Net.Sockets.SocketException ex) when (ex.ErrorCode == 995)
             {
-
                 dtoResponse = new()
                 {
                     Status = "ERROR",
@@ -139,10 +127,10 @@ namespace Pesonet.API.Services
                 };
 
                 _logger.LogError(ex, "FundTransfer Socket Exception | uniqueIdentifier: {UniqueIdentifier} | Response: {@Request}", uId, dtoResponse);
+                await _transactionLogService.LogExceptionAsync("Pesonet.FundTransfer.Socket", ex);
             }
             catch (Exception ex)
             {
-
                 dtoResponse = new()
                 {
                     Status = "ERROR",
@@ -150,48 +138,32 @@ namespace Pesonet.API.Services
                 };
 
                 _logger.LogError(ex, "FundTransfer Unexpected Error | uniqueIdentifier: {UniqueIdentifier} | Response: {@Request}", uId, dtoResponse);
-
+                await _transactionLogService.LogExceptionAsync("Pesonet.FundTransfer", ex);
             }
 
             return dtoResponse;
         }
 
-        public async Task<Response.Status?> Status(string seqNo) 
+        public async Task<Response.Status?> Status(string seqNo)
         {
-
             var dtoResponse = new Response.Status();
+            string hostEndpoint = $"{_statusEndpoint}/{seqNo}";
 
             try
             {
-
-                string hostEndpoint = $"{_statusEndpoint}/{seqNo}";
-                HttpResponseMessage response;
-
-                using HttpClientHandler handler = new()
-                {
-                    ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true,
-                    ClientCertificateOptions = ClientCertificateOption.Manual
-                };
-
-                X509Certificate2Collection certificates = X509CertificateLoader.LoadPkcs12CollectionFromFile(
-                          _certFilePath,
-                          _certPassword,
-                          X509KeyStorageFlags.DefaultKeySet | X509KeyStorageFlags.PersistKeySet
-                      );
-                handler.ClientCertificates.AddRange(certificates);
-                
                 _logger.LogInformation("Status | uniqueIdentifier: {seqNo}", seqNo);
 
-                using HttpClient client = new(handler);
-                client.Timeout = Timeout.InfiniteTimeSpan;
+                var client = _httpClientFactory.CreateClient("PesonetClient");
+                using HttpRequestMessage httpRequest = new(HttpMethod.Get, hostEndpoint);
 
-                client.BaseAddress = new Uri(hostEndpoint);
-                client.DefaultRequestHeaders.TryAddWithoutValidation("Content-Type", "application/json");
-                client.DefaultRequestHeaders.TryAddWithoutValidation("api_key", _apiKey);
-                client.DefaultRequestHeaders.TryAddWithoutValidation("signature", GenerateSignature("", _apiKey, _apiSecret));
+                httpRequest.Headers.TryAddWithoutValidation("api_key", _apiKey);
+                httpRequest.Headers.TryAddWithoutValidation("signature", GenerateSignature("", _apiKey, _apiSecret));
+                httpRequest.Options.Set(OutboundLoggingHandler.TransactionIdKey, seqNo);
+                httpRequest.Options.Set(OutboundLoggingHandler.SkipTraceHeaderKey, true);
 
-                response = await client.GetAsync(hostEndpoint);
-                var result = JsonConvert.DeserializeObject<Status.Response>(response.Content.ReadAsStringAsync().GetAwaiter().GetResult())!;
+                using HttpResponseMessage response = await client.SendAsync(httpRequest);
+                string rawResponse = await response.Content.ReadAsStringAsync();
+                var result = JsonConvert.DeserializeObject<Status.Response>(rawResponse)!;
 
                 dtoResponse = new Response.Status
                 {
@@ -213,23 +185,22 @@ namespace Pesonet.API.Services
                 dtoResponse = null;
 
                 _logger.LogError(ex, "Status Socket Exception | uniqueIdentifier: {UniqueIdentifier} | Response: {@Response}", seqNo, dtoResponse);
+                await _transactionLogService.LogExceptionAsync("Pesonet.Status.Timeout", ex);
             }
             catch (System.Net.Sockets.SocketException ex) when (ex.ErrorCode == 995)
             {
-
                 dtoResponse = null;
 
                 _logger.LogError(ex, "FundTransfer Socket Exception | uniqueIdentifier: {UniqueIdentifier} |  Response: {@Response}", seqNo, dtoResponse);
+                await _transactionLogService.LogExceptionAsync("Pesonet.Status.Socket", ex);
             }
             catch (Exception ex)
             {
-
                 dtoResponse = null;
 
                 _logger.LogError(ex, "FundTransfer Unexpected Error | uniqueIdentifier: {UniqueIdentifier} |  Response: {@Response}", seqNo, dtoResponse);
-
+                await _transactionLogService.LogExceptionAsync("Pesonet.Status", ex);
             }
-
 
             return dtoResponse;
         }
@@ -286,6 +257,7 @@ namespace Pesonet.API.Services
 
             return status;
         }
+
         private static string GetDate(string? date)
         {
             string formattedString = "";
@@ -302,6 +274,5 @@ namespace Pesonet.API.Services
         }
 
         #endregion
-
     }
 }

@@ -24,10 +24,8 @@ namespace Instapay.Api.DTOs.Request
         public string ReceiverBankCode { get; set; } = string.Empty;
         [Required]
         public string ReceiverAccountNo { get; set; } = string.Empty;
-        [Required]
-        public string ReceiverMobileNo { get; set; } = string.Empty;
+        public string? ReceiverMobileNo { get; set; } = string.Empty;
         [Required]
         public string Amount { get; set; } = string.Empty;
-
     }
 }

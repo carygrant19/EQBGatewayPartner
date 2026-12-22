@@ -10,6 +10,9 @@ namespace Common.Handlers
 {
     public class OutboundLoggingHandler : DelegatingHandler
     {
+        public static readonly HttpRequestOptionsKey<string> TransactionIdKey = new("LogTransactionId");
+        public static readonly HttpRequestOptionsKey<bool> SkipTraceHeaderKey = new("SkipTraceHeader");
+
         private readonly ITransactionLogService _transactionLogService;
 
         public OutboundLoggingHandler(ITransactionLogService transactionLogService)
@@ -22,44 +25,54 @@ namespace Common.Handlers
             var requestDate = DateTime.Now;
             string traceId = _transactionLogService.GetCurrentTraceId();
 
-            if (!request.Headers.Contains("X-TraceID"))
+            bool skipTraceHeader = request.Options.TryGetValue(SkipTraceHeaderKey, out bool skip) && skip;
+            if (!skipTraceHeader && !request.Headers.Contains("X-TraceID"))
             {
-                request.Headers.Add("X-TraceID", traceId);
+                request.Headers.TryAddWithoutValidation("X-TraceID", traceId);
             }
 
-            string? transactionId = null;
-            if (request.Headers.TryGetValues("uniqueIdentifier", out var uIdValues))
-            {
-                transactionId = string.Join(",", uIdValues);
-            }
-
-            string endpointUrl = request.RequestUri?.ToString() ?? string.Empty;
+            string? transactionId = ResolveTransactionId(request);
+            string endpointUrl = Truncate(request.RequestUri?.ToString() ?? string.Empty, 500);
             string formattedRequest = await FormatRequestPayloadAsync(request, cancellationToken);
 
             long logId = await _transactionLogService.LogRequestAsync(
-                transactionId,
+                string.IsNullOrWhiteSpace(transactionId) ? null : Truncate(transactionId, 50),
                 endpointUrl,
                 formattedRequest,
                 requestDate
             );
 
-            HttpResponseMessage? response = null;
             string formattedResponse = string.Empty;
             string status = "FAILED";
 
             try
             {
-                response = await base.SendAsync(request, cancellationToken);
+                HttpResponseMessage response = await base.SendAsync(request, cancellationToken);
                 status = response.IsSuccessStatusCode ? "SUCCESS" : "FAILED";
                 formattedResponse = await FormatResponsePayloadAsync(response, cancellationToken);
                 return response;
+            }
+            catch (OperationCanceledException ex)
+            {
+                status = cancellationToken.IsCancellationRequested ? "CANCELLED" : "TIMEOUT";
+                formattedResponse = JsonConvert.SerializeObject(new
+                {
+                    Type = ex.GetType().Name,
+                    Error = ex.Message,
+                    InnerError = ex.InnerException?.Message
+                }, Formatting.Indented);
+
+                await _transactionLogService.LogExceptionAsync($"OutboundLoggingHandler.{status}", ex);
+                throw;
             }
             catch (Exception ex)
             {
                 status = "ERROR";
                 formattedResponse = JsonConvert.SerializeObject(new
                 {
+                    Type = ex.GetType().Name,
                     Error = ex.Message,
+                    InnerError = ex.InnerException?.Message,
                     StackTrace = ex.StackTrace
                 }, Formatting.Indented);
 
@@ -77,6 +90,31 @@ namespace Common.Handlers
             }
         }
 
+        private static string? ResolveTransactionId(HttpRequestMessage request)
+        {
+            if (request.Options.TryGetValue(TransactionIdKey, out var optionId) && !string.IsNullOrWhiteSpace(optionId))
+                return optionId;
+
+            if (request.Headers.TryGetValues("uniqueIdentifier", out var uIdValues))
+                return string.Join(",", uIdValues);
+
+            if (request.Headers.TryGetValues("uId", out var altValues))
+                return string.Join(",", altValues);
+
+            if (request.RequestUri is { IsAbsoluteUri: true } uri && !string.IsNullOrEmpty(uri.Query))
+            {
+                var pairs = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var pair in pairs)
+                {
+                    var kv = pair.Split('=', 2);
+                    if (kv.Length == 2 && kv[0].Equals("uId", StringComparison.OrdinalIgnoreCase))
+                        return Uri.UnescapeDataString(kv[1]);
+                }
+            }
+
+            return null;
+        }
+
         private static async Task<string> FormatRequestPayloadAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var headers = new Dictionary<string, string>();
@@ -92,6 +130,8 @@ namespace Common.Handlers
                 {
                     headers[header.Key] = string.Join(", ", header.Value);
                 }
+
+                await request.Content.LoadIntoBufferAsync();
                 rawBody = await request.Content.ReadAsStringAsync(cancellationToken);
             }
 
@@ -120,6 +160,7 @@ namespace Common.Handlers
                 {
                     headers[header.Key] = string.Join(", ", header.Value);
                 }
+
                 rawBody = await response.Content.ReadAsStringAsync(cancellationToken);
             }
 
@@ -148,6 +189,11 @@ namespace Common.Handlers
             {
                 return content;
             }
+        }
+
+        private static string Truncate(string value, int maxLength)
+        {
+            return value.Length <= maxLength ? value : value[..maxLength];
         }
     }
 }

@@ -3,7 +3,8 @@ using Common.Services.IService;
 using PortalMicroService.Services.IService.v1;
 using PortalMicroService.Services.v1;
 using System.Net.Http.Headers;
-
+using Microsoft.EntityFrameworkCore;
+using PortalMicroService.Data;
 namespace PortalMicroService.Services
 {
     public static class ServiceExtensions
@@ -17,8 +18,10 @@ namespace PortalMicroService.Services
             RegisterMicroserviceClient(services, "InstapayClient", "MicroServiceConfig:InstapayMicroService");
             RegisterMicroserviceClient(services, "PesonetClient", "MicroServiceConfig:PesonetMicroService");
 
+
             // Common Services
             services.AddScoped<ITransactionLogService, TransactionLogService>();
+            services.AddScoped<IPortalTransactionLogService, PortalTransactionLogService>();
 
             // PortalMicroService Services
             services.AddScoped<IBankService, BankService>();

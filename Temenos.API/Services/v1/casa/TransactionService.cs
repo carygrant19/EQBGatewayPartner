@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using System;
 using System.Data;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -66,15 +67,15 @@ namespace Temenos.API.Services.v1.casa
 
                 var client = _httpClientFactory.CreateClient("ExternalClient");
                 client.Timeout = Timeout.InfiniteTimeSpan;
-                client.DefaultRequestHeaders.Add("companyId", companyId);
+                client.DefaultRequestHeaders.TryAddWithoutValidation("companyId", companyId);
 
                 if (!string.IsNullOrEmpty(uId))
                 {
-                    client.DefaultRequestHeaders.Add("uniqueIdentifier", uId);
+                    client.DefaultRequestHeaders.TryAddWithoutValidation("uniqueIdentifier", uId);
                 }
 
                 HttpResponseMessage httpResponse = await client.PostAsync(_ftEndpoint, content);
-                var rawResponsePayload = await httpResponse.Content.ReadAsStringAsync();
+                string rawResponsePayload = await httpResponse.Content.ReadAsStringAsync();
 
                 var cleanedResult = JsonConvert.DeserializeObject(rawResponsePayload)?.ToString() ?? rawResponsePayload;
                 ModelResponse.billpay? response = JsonConvert.DeserializeObject<ModelResponse.billpay>(cleanedResult);
@@ -101,6 +102,8 @@ namespace Temenos.API.Services.v1.casa
                 }
                 else
                 {
+                    var firstError = response?.Error?.ErrorDetails?.FirstOrDefault();
+
                     dtoResponse = new ApiResponse.Response<DTOResponse.FundTransfer>
                     {
                         Success = false,
@@ -119,8 +122,8 @@ namespace Temenos.API.Services.v1.casa
                         [
                             new ApiResponse.Error
                             {
-                                Code = response?.Error?.ErrorDetails?[0]?.Code ?? "T24-ERR",
-                                Message = response?.Error?.ErrorDetails?[0]?.Message ?? "Transaction declined by Core Banking."
+                                Code = firstError?.Code ?? "T24-ERR",
+                                Message = firstError?.Message ?? "Transaction declined by Core Banking."
                             }
                         ]
                     };
@@ -159,11 +162,11 @@ namespace Temenos.API.Services.v1.casa
             {
                 var client = _httpClientFactory.CreateClient("ExternalClient");
                 client.Timeout = Timeout.InfiniteTimeSpan;
-                client.DefaultRequestHeaders.Add("companyId", companyId);
-                client.DefaultRequestHeaders.Add("uniqueIdentifier", referenceNo);
+                client.DefaultRequestHeaders.TryAddWithoutValidation("companyId", companyId);
+                client.DefaultRequestHeaders.TryAddWithoutValidation("uniqueIdentifier", referenceNo);
 
                 HttpResponseMessage httpResponse = await client.DeleteAsync(targetUrl);
-                var rawResponsePayload = await httpResponse.Content.ReadAsStringAsync();
+                string rawResponsePayload = await httpResponse.Content.ReadAsStringAsync();
 
                 var cleanedResult = JsonConvert.DeserializeObject(rawResponsePayload)?.ToString() ?? rawResponsePayload;
                 ModelResponse.billpay? response = JsonConvert.DeserializeObject<ModelResponse.billpay>(cleanedResult);
@@ -180,6 +183,8 @@ namespace Temenos.API.Services.v1.casa
                 }
                 else
                 {
+                    var firstError = response?.Error?.ErrorDetails?.FirstOrDefault();
+
                     dtoResponse = new ApiResponse.Response<object>
                     {
                         Success = false,
@@ -188,8 +193,8 @@ namespace Temenos.API.Services.v1.casa
                         [
                             new ApiResponse.Error
                             {
-                                Code = response?.Error?.ErrorDetails?[0]?.Code ?? "T24-ERR",
-                                Message = response?.Error?.ErrorDetails?[0]?.Message ?? "Reversal declined."
+                                Code = firstError?.Code ?? "T24-ERR",
+                                Message = firstError?.Message ?? "Reversal declined."
                             }
                         ]
                     };

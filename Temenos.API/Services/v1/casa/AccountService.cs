@@ -3,13 +3,12 @@ using Microsoft.Data.SqlClient;
 using Newtonsoft.Json;
 using System;
 using System.Data;
-using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
+using Temenos.API.Services.IService.v1.casa;
 using ApiResponse = Common.DTOs.Response.Api;
 using DTOResponse = Temenos.API.DTOs.Response.v1.casa;
 using ModelResponse = Temenos.API.Models.v1.Response.casa;
-using Temenos.API.Services.IService.v1.casa;
 
 namespace Temenos.API.Services.v1.casa
 {
@@ -19,26 +18,38 @@ namespace Temenos.API.Services.v1.casa
         IHttpClientFactory httpClientFactory,
         ITransactionLogService transactionLogService) : IAccountService
     {
+        private const string AccountDetailsQuery = @"
+            SELECT A.ACCOUNT_NUMBER,
+                   S.DESCRIPTION,
+                   C.DATE_OF_BIRTH,
+                   C.PLACE_OF_BIRTH,
+                   C.BIRTH_INCORP_DATE,
+                   C.PLACE_OF_INCORP,
+                   C.NATIONALITY,
+                   C.PHONE_1,
+                   C.SMS_1
+            FROM V_FH01_ACCOUNT AS A
+            LEFT JOIN V_FBNK_CUSTOMER AS C ON C.RECID = A.CUSTOMER
+            LEFT JOIN V_FBNK_SECTOR AS S ON S.RECID = C.SECTOR
+            WHERE A.ACCOUNT_NUMBER = @accountNo";
+
         private readonly ILogger<AccountService> _logger = logger;
         private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
         private readonly ITransactionLogService _transactionLogService = transactionLogService;
         private readonly string _conString = configuration["ConnectionStrings:Temenos"]!;
         private readonly string _balanceInquiry = configuration["Endpoints:v1_BalanceInquiry"]!;
-        private readonly string _scriptPath = Path.Combine($"{Directory.GetCurrentDirectory()}\\scripts");
 
         public async Task<ApiResponse.Response<DTOResponse.AccountDetails>> Details(string accountNo)
         {
-            string script1 = File.ReadAllText(Path.Combine(_scriptPath, "account_details_v1.sql"));
             ApiResponse.Response<DTOResponse.AccountDetails> dtoResponse = new();
             DateTime requestDate = DateTime.Now;
-            string query = string.Format(script1, accountNo);
             string transactionStatus = "FAILED";
             string rawResponse = string.Empty;
 
             long logId = await _transactionLogService.LogRequestAsync(
                 accountNo,
-                "SQL:account_details_v1.sql",
-                query,
+                "SQL:AccountService.LoadAccountDetails",
+                $"@accountNo={accountNo}\n{AccountDetailsQuery.Trim()}",
                 requestDate
             );
 
@@ -46,14 +57,9 @@ namespace Temenos.API.Services.v1.casa
 
             try
             {
-                using SqlConnection con = new(_conString);
-                using SqlCommand cmd = new(query, con);
-                cmd.CommandType = CommandType.Text;
+                ModelResponse.AccountDetails? accountDetails = await LoadAccountDetails(accountNo);
 
-                await con.OpenAsync();
-                using SqlDataReader reader = await cmd.ExecuteReaderAsync();
-
-                if (await reader.ReadAsync() && !string.IsNullOrEmpty(reader["ACCOUNT_NUMBER"].ToString()))
+                if (accountDetails != null && !string.IsNullOrEmpty(accountDetails.AccountNo))
                 {
                     _logger.LogInformation("Account details successfully retrieved for AccountNo: {accountNo}", accountNo);
 
@@ -63,15 +69,15 @@ namespace Temenos.API.Services.v1.casa
                         Message = "Account details retrieved.",
                         Data = new DTOResponse.AccountDetails
                         {
-                            AccountNo = reader["ACCOUNT_NUMBER"].ToString()!,
-                            Description = reader["DESCRIPTION"].ToString()!,
-                            BirthDate = string.IsNullOrWhiteSpace(reader["DATE_OF_BIRTH"].ToString()) ? null : reader["DATE_OF_BIRTH"].ToString(),
-                            BirthPlace = string.IsNullOrWhiteSpace(reader["PLACE_OF_BIRTH"].ToString()) ? null : reader["PLACE_OF_BIRTH"].ToString(),
-                            InCorpDate = string.IsNullOrWhiteSpace(reader["BIRTH_INCORP_DATE"].ToString()) ? null : reader["BIRTH_INCORP_DATE"].ToString(),
-                            InCorpPlace = string.IsNullOrWhiteSpace(reader["PLACE_OF_INCORP"].ToString()) ? null : reader["PLACE_OF_INCORP"].ToString(),
-                            Nationality = reader["PLACE_OF_INCORP"].ToString()!,
-                            Phone = reader["PHONE_1"].ToString()!,
-                            Sms = reader["SMS_1"].ToString()!,
+                            AccountNo = accountDetails.AccountNo,
+                            Description = accountDetails.Description,
+                            BirthDate = string.IsNullOrWhiteSpace(accountDetails.BirthDate) ? null : accountDetails.BirthDate,
+                            BirthPlace = string.IsNullOrWhiteSpace(accountDetails.BirthPlace) ? null : accountDetails.BirthPlace,
+                            InCorpDate = string.IsNullOrWhiteSpace(accountDetails.InCorpDate) ? null : accountDetails.InCorpDate,
+                            InCorpPlace = string.IsNullOrWhiteSpace(accountDetails.InCorpPlace) ? null : accountDetails.InCorpPlace,
+                            Nationality = accountDetails.Nationality,
+                            Phone = accountDetails.Phone,
+                            Sms = accountDetails.Sms
                         }
                     };
                     transactionStatus = "SUCCESS";
@@ -81,7 +87,7 @@ namespace Temenos.API.Services.v1.casa
                     dtoResponse = new ApiResponse.Response<DTOResponse.AccountDetails>
                     {
                         Success = false,
-                        Message = $"The requested account details (Account No: {accountNo}) could not be found.",
+                        Message = $"The requested account details (Account No: {accountNo}) could not be found."
                     };
                     transactionStatus = "NOT_FOUND";
                     _logger.LogWarning("Failed to retrieve account details for Account No: {accountNo}", accountNo);
@@ -115,7 +121,7 @@ namespace Temenos.API.Services.v1.casa
             {
                 var client = _httpClientFactory.CreateClient("ExternalClient");
                 client.Timeout = Timeout.InfiniteTimeSpan;
-                client.DefaultRequestHeaders.Add("uniqueIdentifier", accountNo);
+                client.DefaultRequestHeaders.TryAddWithoutValidation("uniqueIdentifier", accountNo);
 
                 HttpResponseMessage httpResponse = await client.GetAsync($"{_balanceInquiry}/{accountNo}");
 
@@ -126,7 +132,7 @@ namespace Temenos.API.Services.v1.casa
 
                 _logger.LogInformation("Balance Inquiry {Status} | Account No: {accountNo} | Response: {response}", response, accountNo, result);
 
-                if (string.IsNullOrEmpty(response.Error.Code))
+                if (string.IsNullOrEmpty(response?.Error?.Code))
                 {
                     dtoResponse = new ApiResponse.Response<DTOResponse.BalanceInquiry>
                     {
@@ -135,11 +141,11 @@ namespace Temenos.API.Services.v1.casa
                         Data = new DTOResponse.BalanceInquiry
                         {
                             AccountNo = accountNo,
-                            Balance = response.Body[0].Balance.ToString(),
+                            Balance = response!.Body[0].Balance.ToString(),
                             AccountName = response.Body[0].AccountName.ToString(),
                             AccountType = response.Body[0].AccountType.ToString(),
                             Currency = response.Body[0].Currency.ToString(),
-                            Classification = response.Body[0].Classification.ToString(),
+                            Classification = response.Body[0].Classification.ToString()
                         }
                     };
                 }
@@ -153,8 +159,8 @@ namespace Temenos.API.Services.v1.casa
                         [
                             new ApiResponse.Error
                             {
-                                Code = response.Error.Code.ToString(),
-                                Message = response.Error.Message.ToString()
+                                Code = response.Error.Code,
+                                Message = response.Error.Message ?? "Failed to retrieve details."
                             }
                         ]
                     };
@@ -180,6 +186,35 @@ namespace Temenos.API.Services.v1.casa
             }
 
             return dtoResponse;
+        }
+
+        public async Task<ModelResponse.AccountDetails?> LoadAccountDetails(string accountNo)
+        {
+            using SqlConnection con = new(_conString);
+            using SqlCommand cmd = new(AccountDetailsQuery, con);
+            cmd.CommandType = CommandType.Text;
+            cmd.Parameters.AddWithValue("@accountNo", accountNo);
+
+            await con.OpenAsync();
+            using SqlDataReader reader = await cmd.ExecuteReaderAsync();
+
+            if (!await reader.ReadAsync())
+            {
+                return null;
+            }
+
+            return new ModelResponse.AccountDetails
+            {
+                AccountNo = reader["ACCOUNT_NUMBER"]?.ToString() ?? string.Empty,
+                Description = reader["DESCRIPTION"]?.ToString() ?? string.Empty,
+                BirthDate = reader["DATE_OF_BIRTH"]?.ToString() ?? string.Empty,
+                BirthPlace = reader["PLACE_OF_BIRTH"]?.ToString() ?? string.Empty,
+                InCorpDate = reader["BIRTH_INCORP_DATE"]?.ToString() ?? string.Empty,
+                InCorpPlace = reader["PLACE_OF_INCORP"]?.ToString() ?? string.Empty,
+                Nationality = reader["NATIONALITY"]?.ToString() ?? string.Empty,
+                Phone = reader["PHONE_1"]?.ToString() ?? string.Empty,
+                Sms = reader["SMS_1"]?.ToString() ?? string.Empty
+            };
         }
     }
 }
